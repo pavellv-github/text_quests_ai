@@ -1,0 +1,39 @@
+// Prisma schema для AI Quest
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Игровая сессия — одно прохождение квеста
+model QuestSession {
+  id          String      @id @default(cuid())
+  heroName    String      // Имя героя
+  genre       String      // Жанр квеста
+  difficulty  String      // Сложность
+  totalSteps  Int         // Максимальное количество шагов
+  currentStep Int         @default(0) // Текущий шаг
+  title       String      @default("") // Название истории (задаётся после первого шага)
+  gameState   Json        // Компактное состояние игры (передаётся модели вместо всей истории)
+  finished    Boolean     @default(false)
+  steps       QuestStep[] // Все сцены прохождения
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+// Один шаг (сцена) в прохождении квеста
+model QuestStep {
+  id         String       @id @default(cuid())
+  sessionId  String
+  session    QuestSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  stepNumber Int          // Порядковый номер шага
+  sceneText  String       // Текст сцены от ИИ
+  choiceMade String?      // Выбор, который сделал игрок (null для последнего шага)
+  createdAt  DateTime     @default(now())
+
+  @@index([sessionId, stepNumber])
+}
