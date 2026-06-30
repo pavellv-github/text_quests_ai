@@ -1,23 +1,32 @@
 import React, { useRef, useEffect } from 'react';
 import {
   View, Text, ScrollView, StyleSheet,
-  SafeAreaView, Animated,
+  SafeAreaView, Animated, TouchableOpacity,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 import { useQuestStore } from '@/store/useQuestStore';
-import { makeStep } from '@/services/api';
+import { makeStep, ApiError } from '@/services/api';
 import { ChoiceButton } from '@/components/ChoiceButton';
 import { Toast, useToast } from '@/components/Toast';
 import { COLORS, FONTS } from '@/constants';
 
 /**
- * Игровой экран — основной экран приложения.
+ * Игровой экран — основной экран взаимодействия.
  *
- * Структура:
- * - Верхняя часть: название истории + прогресс
- * - Центральная часть: текст текущей сцены (скролл)
- * - Нижняя часть: три кнопки выбора
+ * ## Анимация переходов между сценами
+ * При нажатии кнопки выбора текущая сцена плавно затемняется (opacity 1→0.3),
+ * а после получения ответа от сервера снова появляется (0.3→1).
+ * `useNativeDriver: true` — анимация работает на нативном потоке, не блокирует JS.
+ *
+ * ## Retry-механизм
+ * `lastChoice` — ref (не state!), чтобы сохранять выбор без ре-рендера.
+ * Кнопка «Повторить» появляется только при retryable-ошибках (таймаут, сетевой сбой).
+ * Не-retryable ошибки (rate limit, auth) — только Toast без кнопки повтора.
+ *
+ * ## Автопереход на Completion
+ * Когда `data.finished = true`, ждём 4 секунды (игрок читает финальную сцену),
+ * затем router.replace('/completion'). replace вместо push — нельзя вернуться назад.
  */
 export default function GameScreen() {
   const {
@@ -26,62 +35,69 @@ export default function GameScreen() {
     setCurrentStep,
   } = useQuestStore();
 
-  // Анимация появления текста при смене сцены
+  /** Управляет прозрачностью сцены во время загрузки следующего шага */
   const sceneOpacity = useRef(new Animated.Value(1)).current;
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef    = useRef<ScrollView>(null);
+  /**
+   * Сохраняем последний выбор чтобы кнопка retry могла его повторить.
+   * Ref (не state) — изменение не вызывает ре-рендер.
+   */
+  const lastChoice   = useRef<string | null>(null);
+
   const { toast, showToast, hideToast } = useToast();
 
-  // Мутация для отправки выбора игрока
   const mutation = useMutation({
     mutationFn: (choice: string) => makeStep(sessionId!, choice),
-    onMutate: () => {
-      // Плавно скрываем старую сцену
+
+    onMutate: (choice) => {
+      lastChoice.current = choice;
+      // Затемняем текущую сцену перед загрузкой следующей
       Animated.timing(sceneOpacity, {
-        toValue: 0,
+        toValue: 0.3,
         duration: 200,
         useNativeDriver: true,
       }).start();
     },
-    onError: (error: Error) => {
-      // Показываем понятное сообщение вместо сырой ошибки
-      const msg = error.message.includes('429')
-        ? 'Лимит API исчерпан. Проверьте баланс OpenAI.'
-        : error.message.includes('Network') || error.message.includes('timeout')
-        ? 'Нет соединения с сервером. Проверьте интернет.'
-        : 'Ошибка сервера. Попробуйте ещё раз.';
-      showToast(msg);
-      // Восстанавливаем opacity сцены
-      Animated.timing(sceneOpacity, { toValue: 1, duration: 200, useNativeDriver: true }).start();
-    },
+
     onSuccess: (data) => {
       setCurrentStep(data);
-      // Показываем новую сцену и скроллим вверх
       scrollRef.current?.scrollTo({ y: 0, animated: false });
       Animated.timing(sceneOpacity, {
-        toValue: 1,
-        duration: 400,
-        useNativeDriver: true,
+        toValue: 1, duration: 400, useNativeDriver: true,
       }).start();
-
       if (data.finished) {
-        // Небольшая задержка чтобы прочитать финальную сцену
         setTimeout(() => router.replace('/completion'), 4000);
       }
     },
+
+    onError: (error: Error) => {
+      // Восстанавливаем сцену — игрок должен видеть варианты выбора
+      Animated.timing(sceneOpacity, {
+        toValue: 1, duration: 200, useNativeDriver: true,
+      }).start();
+
+      // ApiError содержит читаемое сообщение от сервера
+      const msg = error instanceof ApiError
+        ? error.message
+        : 'Ошибка соединения. Попробуйте ещё раз.';
+
+      showToast(msg, error instanceof ApiError && error.isRetryable ? 'retry' : 'error');
+    },
   });
 
-  // Если нет активной сессии — редирект на настройку
   useEffect(() => {
     if (!sessionId) router.replace('/quest-setup');
   }, [sessionId]);
 
   if (!sessionId) return null;
 
-  const progress = Math.round((currentStep / totalSteps) * 100);
+  const progress   = Math.round((currentStep / totalSteps) * 100);
+  const isRetrying = toast.visible && toast.type === 'retry';
 
   return (
     <SafeAreaView style={styles.safe}>
-      {/* ── Шапка: название и прогресс ── */}
+
+      {/* ── Шапка ── */}
       <View style={styles.header}>
         <Text style={styles.title} numberOfLines={2}>{title}</Text>
         <View style={styles.progressBar}>
@@ -90,7 +106,7 @@ export default function GameScreen() {
         <Text style={styles.stepLabel}>{currentStep} / {totalSteps}</Text>
       </View>
 
-      {/* ── Центр: текст сцены ── */}
+      {/* ── Сцена ── */}
       <ScrollView
         ref={scrollRef}
         style={styles.sceneScroll}
@@ -105,7 +121,6 @@ export default function GameScreen() {
       {/* ── Варианты выбора ── */}
       <View style={styles.choices}>
         {finished ? (
-          // Финальная сцена — нет вариантов, только надпись
           <Text style={styles.finishedHint}>История подходит к концу...</Text>
         ) : (
           choices.map((choice, index) => (
@@ -119,13 +134,24 @@ export default function GameScreen() {
           ))
         )}
 
+        {/* Кнопка повтора — появляется только на retryable ошибках */}
+        {mutation.isError && isRetrying && lastChoice.current && (
+          <TouchableOpacity
+            style={styles.retryButton}
+            onPress={() => {
+              hideToast();
+              mutation.mutate(lastChoice.current!);
+            }}
+          >
+            <Text style={styles.retryText}>↻ Повторить попытку</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
-      {/* Всплывающее уведомление об ошибке */}
       <Toast
         message={toast.message}
         visible={toast.visible}
-        type={toast.type}
+        type="error"
         onHide={hideToast}
       />
     </SafeAreaView>
@@ -135,40 +161,22 @@ export default function GameScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.background },
 
-  // Шапка
   header: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 12 },
   title: { fontSize: FONTS.heading, fontWeight: '700', color: COLORS.text, marginBottom: 10 },
-  progressBar: {
-    height: 3,
-    backgroundColor: COLORS.border,
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
+  progressBar: { height: 3, backgroundColor: COLORS.border, borderRadius: 2, overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: COLORS.text, borderRadius: 2 },
-  stepLabel: {
-    fontSize: FONTS.caption,
-    color: COLORS.textSecondary,
-    marginTop: 6,
-    textAlign: 'right',
-  },
+  stepLabel: { fontSize: FONTS.caption, color: COLORS.textSecondary, marginTop: 6, textAlign: 'right' },
 
-  // Текст сцены
   sceneScroll: { flex: 1 },
   sceneContent: { paddingHorizontal: 24, paddingVertical: 16 },
-  sceneText: {
-    fontSize: FONTS.body,
-    color: COLORS.text,
-    lineHeight: 26,
-  },
+  sceneText: { fontSize: FONTS.body, color: COLORS.text, lineHeight: 26 },
 
-  // Варианты
   choices: {
     paddingHorizontal: 24,
     paddingBottom: 24,
     paddingTop: 8,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
-    gap: 0, // ChoiceButton имеет собственный marginVertical
   },
   finishedHint: {
     textAlign: 'center',
@@ -177,10 +185,13 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     fontStyle: 'italic',
   },
-  error: {
-    color: '#cc0000',
-    fontSize: FONTS.caption,
-    textAlign: 'center',
+  retryButton: {
     marginTop: 8,
+    paddingVertical: 14,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
   },
+  retryText: { color: COLORS.text, fontSize: FONTS.button, fontWeight: '500' },
 });

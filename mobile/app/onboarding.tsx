@@ -8,8 +8,11 @@ import { useUserStore } from '@/store/useUserStore';
 import { COLORS, FONTS } from '@/constants';
 
 /**
- * Экран первого запуска — вводим имя пользователя.
- * Показывается только один раз; имя сохраняется в MMKV.
+ * Экран первого запуска — ввод имени пользователя.
+ *
+ * Показывается один раз; после сохранения `isOnboardingDone = true`
+ * и Splash-экран больше никогда сюда не редиректит.
+ * Имя сохраняется в AsyncStorage через `useUserStore.setUserName()`.
  */
 export default function OnboardingScreen() {
   const [name, setName] = useState('');

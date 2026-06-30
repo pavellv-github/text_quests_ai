@@ -6,7 +6,7 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 interface Props {
   message: string;
   visible: boolean;
-  type?: 'error' | 'info';
+  type?: 'error' | 'info' | 'retry';
   onHide: () => void;
   duration?: number; // мс, по умолчанию 3500
 }
@@ -59,7 +59,7 @@ import { useState, useCallback } from 'react';
 interface ToastState {
   visible: boolean;
   message: string;
-  type: 'error' | 'info';
+  type: 'error' | 'info' | 'retry';
 }
 
 export function useToast() {
@@ -69,7 +69,7 @@ export function useToast() {
     type: 'error',
   });
 
-  const showToast = useCallback((message: string, type: 'error' | 'info' = 'error') => {
+  const showToast = useCallback((message: string, type: 'error' | 'info' | 'retry' = 'error') => {
     setToast({ visible: true, message, type });
   }, []);
 

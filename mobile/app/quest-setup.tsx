@@ -7,12 +7,22 @@ import { router } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 import { useUserStore } from '@/store/useUserStore';
 import { useQuestStore } from '@/store/useQuestStore';
-import { createQuest } from '@/services/api';
+import { createQuest, ApiError } from '@/services/api';
 import { Toast, useToast } from '@/components/Toast';
 import { GENRES, STORY_SIZES, DIFFICULTIES, COLORS, FONTS } from '@/constants';
 
 /**
  * Экран настройки квеста — выбор жанра, сложности, размера истории.
+ *
+ * После нажатия «Начать» вызывает `POST /quest/create` через `useMutation`.
+ * Пока мутация в состоянии pending — кнопка заблокирована, показывается текст «Создаём историю...».
+ *
+ * ## Chip-паттерн выбора
+ * Каждая секция (жанр, размер, сложность) рендерит набор `<Chip>` компонентов.
+ * Выбранный чип хранится в локальном state; стиль выбранного чипа инвертирован (тёмный фон).
+ *
+ * ## Компоненты Section и Chip
+ * Вынесены в конец файла — локальные вспомогательные компоненты, не нужны в других экранах.
  */
 export default function QuestSetupScreen() {
   const { userName } = useUserStore();
@@ -34,10 +44,9 @@ export default function QuestSetupScreen() {
       router.push('/game');
     },
     onError: (error: Error) => {
-      const msg = error.message.includes('429')
-        ? 'Лимит API исчерпан. Проверьте баланс OpenAI.'
-        : error.message.includes('Network') || error.message.includes('timeout')
-        ? 'Нет соединения с сервером.'
+      // ApiError уже содержит читаемое сообщение от сервера
+      const msg = error instanceof ApiError
+        ? error.message
         : 'Ошибка создания квеста. Попробуйте ещё раз.';
       showToast(msg);
     },

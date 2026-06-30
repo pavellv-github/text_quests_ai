@@ -6,7 +6,14 @@ import { COLORS, FONTS } from '@/constants';
 
 /**
  * Экран завершения квеста.
- * Предлагает прочитать историю целиком или начать новый квест.
+ *
+ * Показывает название истории и статистику (жанр, количество шагов).
+ * Две кнопки:
+ * - «Читать историю» — переходит на `/history/[sessionId]`
+ * - «Новый квест» — вызывает `resetQuest()` (очищает стейт) и переходит на setup
+ *
+ * На этот экран попадают автоматически через `setTimeout` из `game.tsx`
+ * когда AI возвращает `finished: true`.
  */
 export default function CompletionScreen() {
   const { sessionId, title, genre, currentStep, resetQuest } = useQuestStore();

@@ -1,13 +1,74 @@
-import axios from 'axios';
+import axios, { AxiosError } from 'axios';
 import { API_BASE_URL } from '@/constants';
 
-// Axios instance с базовым URL и таймаутом 30 секунд
-// (генерация может занять до 5 секунд, плюс сетевые задержки)
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 30_000,
+  timeout: 35_000,
   headers: { 'Content-Type': 'application/json' },
 });
+
+/**
+ * Перехватчик ответов — преобразует AxiosError в Error с читаемым сообщением.
+ *
+ * Без него TanStack Query получает "Request failed with status code 500"
+ * вместо текста который сервер положил в { message }.
+ */
+api.interceptors.response.use(
+  (response) => response,
+  (error: AxiosError<{ message?: string; code?: string }>) => {
+    // Нет ответа от сервера (сеть, таймаут, CORS)
+    if (!error.response) {
+      const msg = error.code === 'ECONNABORTED'
+        ? 'Сервер не ответил вовремя. Попробуйте ещё раз.'
+        : 'Нет соединения с сервером. Проверьте интернет.';
+      return Promise.reject(new ApiError(msg, 'NETWORK_ERROR', 0));
+    }
+
+    // Сервер ответил — берём его сообщение
+    const serverMsg = error.response.data?.message;
+    const code      = error.response.data?.code ?? 'SERVER_ERROR';
+    const status    = error.response.status;
+
+    const msg = typeof serverMsg === 'string' && serverMsg
+      ? serverMsg
+      : fallbackMessage(status);
+
+    return Promise.reject(new ApiError(msg, code, status));
+  },
+);
+
+/** Расширенный Error с кодом и HTTP-статусом для точной обработки на экране. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly code: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+
+  get isRateLimit()    { return this.status === 429 || this.code === 'AI_RATE_LIMIT'; }
+  get isNetworkError() { return this.status === 0   || this.code === 'NETWORK_ERROR'; }
+  get isTimeout()      { return this.status === 504 || this.code === 'AI_TIMEOUT'; }
+  get isAuthError()    { return this.status === 502 && this.code === 'AI_AUTH_ERROR'; }
+  get isRetryable()    { return this.isNetworkError || this.isTimeout || this.code === 'AI_PARSE_ERROR'; }
+}
+
+function fallbackMessage(status: number): string {
+  const map: Record<number, string> = {
+    400: 'Некорректный запрос.',
+    401: 'Требуется авторизация.',
+    403: 'Доступ запрещён.',
+    404: 'Ресурс не найден.',
+    409: 'Конфликт данных.',
+    429: 'Слишком много запросов. Подождите немного.',
+    500: 'Внутренняя ошибка сервера.',
+    502: 'Ошибка AI-сервиса.',
+    504: 'AI не ответил вовремя. Попробуйте ещё раз.',
+  };
+  return map[status] ?? 'Что-то пошло не так.';
+}
 
 // ─── Типы ───────────────────────────────────────────────────────────────────
 
@@ -22,7 +83,7 @@ export interface QuestStepResponse {
   sessionId: string;
   title: string;
   scene: string;
-  choices: string[];     // Пустой массив = финальная сцена
+  choices: string[];
   currentStep: number;
   totalSteps: number;
   finished: boolean;
@@ -52,33 +113,21 @@ export interface QuestHistory extends QuestSession {
 
 // ─── API-функции ─────────────────────────────────────────────────────────────
 
-/**
- * Создаёт новый квест и возвращает первую сцену.
- */
 export async function createQuest(params: CreateQuestParams): Promise<QuestStepResponse> {
   const res = await api.post<QuestStepResponse>('/quest/create', params);
   return res.data;
 }
 
-/**
- * Отправляет выбор игрока и получает следующую сцену.
- */
 export async function makeStep(sessionId: string, choice: string): Promise<QuestStepResponse> {
   const res = await api.post<QuestStepResponse>('/quest/step', { sessionId, choice });
   return res.data;
 }
 
-/**
- * Загружает полный текст квеста для чтения.
- */
 export async function getQuestHistory(sessionId: string): Promise<QuestHistory> {
   const res = await api.get<QuestHistory>(`/quest/history/${sessionId}`);
   return res.data;
 }
 
-/**
- * Загружает список всех квестов.
- */
 export async function getQuestSessions(): Promise<QuestSession[]> {
   const res = await api.get<QuestSession[]>('/quest/sessions');
   return res.data;

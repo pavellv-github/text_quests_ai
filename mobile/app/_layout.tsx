@@ -6,22 +6,39 @@ import { View, ActivityIndicator } from 'react-native';
 import { useUserStore } from '@/store/useUserStore';
 import { COLORS } from '@/constants';
 
+/**
+ * QueryClient с минимальными настройками:
+ * - retry: 1 — один автоматический повтор для запросов (не мутаций)
+ * - staleTime: 0 — данные всегда «протухшие», refetch при каждом focus
+ *
+ * Создаётся вне компонента чтобы не пересоздаваться при ре-рендере.
+ */
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, staleTime: 0 },
   },
 });
 
+/**
+ * Внутренний layout, отделённый от QueryClientProvider.
+ *
+ * Зачем разделять RootLayout и RootLayoutInner?
+ * QueryClientProvider должен быть снаружи, а хук useUserStore
+ * нужен внутри — иначе нет доступа к QueryClient.
+ * Разделение решает проблему порядка провайдеров.
+ */
 function RootLayoutInner() {
   const { isHydrated, hydrate } = useUserStore();
 
-  // Читаем AsyncStorage один раз при монтировании
+  // Читаем AsyncStorage один раз при монтировании приложения.
+  // Пустой dep array — намеренно, `hydrate` — стабильная ссылка из Zustand.
   useEffect(() => {
     hydrate();
   }, []);
 
-  // Пока AsyncStorage не прочитан — белый экран с лоадером
-  // (занимает <50ms, пользователь обычно не замечает)
+  // Гидратация-гейт: не рендерим Stack до чтения AsyncStorage.
+  // Без этого Expo Router навигирует до того, как знает имя пользователя,
+  // и может ошибочно направить на онбординг.
   if (!isHydrated) {
     return (
       <View style={{ flex: 1, backgroundColor: COLORS.background, justifyContent: 'center', alignItems: 'center' }}>

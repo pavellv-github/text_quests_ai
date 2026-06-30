@@ -10,6 +10,11 @@ import { COLORS, FONTS } from '@/constants';
 
 /**
  * Экран «История прохождений» — список всех квестов.
+ *
+ * Загружает сессии через `GET /quest/sessions` (TanStack Query `useQuery`).
+ * Показывает три состояния: loading / error с кнопкой повтора / список карточек.
+ *
+ * Тап по карточке переходит на `/history/[id]` — полный текст конкретного квеста.
  */
 export default function HistoryScreen() {
   const { data: sessions, isLoading, isError, refetch } = useQuery({
