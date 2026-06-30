@@ -1,0 +1,13 @@
+<svg viewBox="0 0 170 340" xmlns="http://www.w3.org/2000/svg" role="img">
+  <title>Onboarding screen — ввод имени</title>
+  <rect x="0" y="0" width="170" height="340" rx="28" fill="#1a1a1a"/>
+  <rect x="55" y="7" width="60" height="13" rx="6" fill="#0d0d0d"/>
+  <rect x="7" y="22" width="156" height="296" rx="18" fill="#ffffff"/>
+  <rect x="55" y="326" width="60" height="4" rx="2" fill="#444444"/>
+  <text x="22" y="130" font-family="-apple-system, sans-serif" font-size="16" font-weight="700" fill="#000000">Как вас зовут?</text>
+  <text x="22" y="144" font-family="-apple-system, sans-serif" font-size="7.5" fill="#888888">Имя будет использоваться для героя</text>
+  <rect x="19" y="156" width="132" height="28" rx="8" fill="#ffffff" stroke="#dddddd" stroke-width="1.5"/>
+  <text x="30" y="174" font-family="-apple-system, sans-serif" font-size="9" fill="#aaaaaa">Введите имя...</text>
+  <rect x="19" y="196" width="132" height="28" rx="8" fill="#000000"/>
+  <text x="85" y="214" font-family="-apple-system, sans-serif" font-size="10" font-weight="600" fill="#ffffff" text-anchor="middle">Продолжить</text>
+</svg>

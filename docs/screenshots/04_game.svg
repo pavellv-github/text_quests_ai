@@ -1,0 +1,25 @@
+<svg viewBox="0 0 170 340" xmlns="http://www.w3.org/2000/svg" role="img">
+  <title>Game screen — игровой экран</title>
+  <rect x="0" y="0" width="170" height="340" rx="28" fill="#1a1a1a"/>
+  <rect x="55" y="7" width="60" height="13" rx="6" fill="#0d0d0d"/>
+  <rect x="7" y="22" width="156" height="296" rx="18" fill="#ffffff"/>
+  <rect x="55" y="326" width="60" height="4" rx="2" fill="#444444"/>
+  <text x="19" y="43" font-family="-apple-system, sans-serif" font-size="11" font-weight="700" fill="#000000">Последний маяк</text>
+  <rect x="19" y="48" width="132" height="2.5" rx="1.5" fill="#eeeeee"/>
+  <rect x="19" y="48" width="53" height="2.5" rx="1.5" fill="#000000"/>
+  <text x="145" y="57" font-family="-apple-system, sans-serif" font-size="7" fill="#888888" text-anchor="end">12 / 50</text>
+  <text x="19" y="72" font-family="-apple-system, sans-serif" font-size="7.5" fill="#222222">Артём стоит у подножия старого</text>
+  <text x="19" y="83" font-family="-apple-system, sans-serif" font-size="7.5" fill="#222222">маяка. Ветер с моря бьёт в лицо,</text>
+  <text x="19" y="94" font-family="-apple-system, sans-serif" font-size="7.5" fill="#222222">принося запах соли и гниющих</text>
+  <text x="19" y="105" font-family="-apple-system, sans-serif" font-size="7.5" fill="#222222">водорослей. Дверь маяка слегка</text>
+  <text x="19" y="116" font-family="-apple-system, sans-serif" font-size="7.5" fill="#222222">приоткрыта. Внутри — темнота.</text>
+  <text x="19" y="131" font-family="-apple-system, sans-serif" font-size="7.5" fill="#222222">В кармане — письмо от смотрителя,</text>
+  <text x="19" y="142" font-family="-apple-system, sans-serif" font-size="7.5" fill="#222222">исчезнувшего три дня назад.</text>
+  <line x1="7" y1="188" x2="163" y2="188" stroke="#eeeeee" stroke-width="1"/>
+  <rect x="19" y="196" width="132" height="26" rx="8" fill="#000000"/>
+  <text x="85" y="213" font-family="-apple-system, sans-serif" font-size="8.5" font-weight="500" fill="#ffffff" text-anchor="middle">Войти в маяк</text>
+  <rect x="19" y="227" width="132" height="26" rx="8" fill="#000000"/>
+  <text x="85" y="244" font-family="-apple-system, sans-serif" font-size="8.5" font-weight="500" fill="#ffffff" text-anchor="middle">Прочитать письмо</text>
+  <rect x="19" y="258" width="132" height="26" rx="8" fill="#000000"/>
+  <text x="85" y="275" font-family="-apple-system, sans-serif" font-size="8.5" font-weight="500" fill="#ffffff" text-anchor="middle">Осмотреться вокруг</text>
+</svg>

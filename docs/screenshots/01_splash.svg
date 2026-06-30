@@ -1,0 +1,9 @@
+<svg viewBox="0 0 170 340" xmlns="http://www.w3.org/2000/svg" role="img">
+  <title>Splash screen — AI Quest</title>
+  <rect x="0" y="0" width="170" height="340" rx="28" fill="#1a1a1a"/>
+  <rect x="55" y="7" width="60" height="13" rx="6" fill="#0d0d0d"/>
+  <rect x="7" y="22" width="156" height="296" rx="18" fill="#ffffff"/>
+  <rect x="55" y="326" width="60" height="4" rx="2" fill="#444444"/>
+  <text x="85" y="153" font-family="-apple-system, sans-serif" font-size="22" font-weight="700" fill="#000000" text-anchor="middle" letter-spacing="-0.5">AI Quest</text>
+  <text x="85" y="171" font-family="-apple-system, sans-serif" font-size="8.5" fill="#888888" text-anchor="middle">Твоя история, твои решения</text>
+</svg>
