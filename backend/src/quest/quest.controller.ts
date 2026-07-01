@@ -31,7 +31,8 @@ export class QuestController {
   @ApiOperation({ summary: 'Создать новый квест' })
   @ApiResponse({ status: 201, description: 'Квест создан, первая сцена готова' })
   @ApiResponse({ status: 400, description: 'Некорректные параметры' })
-  @ApiResponse({ status: 429, description: 'Лимит запросов к AI' })
+  @ApiResponse({ status: 402, description: 'У AI-провайдера закончились токены/баланс (AI_QUOTA_EXCEEDED)' })
+  @ApiResponse({ status: 429, description: 'Лимит запросов к AI или исчерпан суточный бюджет токенов (DAILY_TOKEN_BUDGET_EXCEEDED)' })
   @ApiResponse({ status: 504, description: 'AI не ответил вовремя' })
   create(@Body() dto: CreateQuestDto) {
     return this.questService.create(dto);
@@ -47,7 +48,9 @@ export class QuestController {
   @ApiOperation({ summary: 'Следующий шаг (выбор игрока)' })
   @ApiResponse({ status: 200, description: 'Следующая сцена сгенерирована' })
   @ApiResponse({ status: 400, description: 'Квест уже завершён' })
+  @ApiResponse({ status: 402, description: 'У AI-провайдера закончились токены/баланс (AI_QUOTA_EXCEEDED)' })
   @ApiResponse({ status: 404, description: 'Сессия не найдена' })
+  @ApiResponse({ status: 429, description: 'Лимит запросов к AI или исчерпан суточный бюджет токенов (DAILY_TOKEN_BUDGET_EXCEEDED)' })
   step(@Body() dto: QuestStepDto) {
     return this.questService.step(dto);
   }

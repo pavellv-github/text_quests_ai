@@ -15,7 +15,7 @@ const api = axios.create({
  */
 api.interceptors.response.use(
   (response) => response,
-  (error: AxiosError<{ message?: string; code?: string }>) => {
+  (error: AxiosError<{ message?: string; code?: string; details?: ApiErrorDetails }>) => {
     // Нет ответа от сервера (сеть, таймаут, CORS)
     if (!error.response) {
       const msg = error.code === 'ECONNABORTED'
@@ -28,14 +28,22 @@ api.interceptors.response.use(
     const serverMsg = error.response.data?.message;
     const code      = error.response.data?.code ?? 'SERVER_ERROR';
     const status    = error.response.status;
+    const details   = error.response.data?.details;
 
     const msg = typeof serverMsg === 'string' && serverMsg
       ? serverMsg
       : fallbackMessage(status);
 
-    return Promise.reject(new ApiError(msg, code, status));
+    return Promise.reject(new ApiError(msg, code, status, details));
   },
 );
+
+/** Доп. данные об ошибке лимита токенов — приходят от TokenBudgetExceededException (backend). */
+export interface ApiErrorDetails {
+  used?: number;
+  limit?: number;
+  resetAt?: string; // ISO-время, когда сбросится суточный счётчик (следующая полночь UTC)
+}
 
 /** Расширенный Error с кодом и HTTP-статусом для точной обработки на экране. */
 export class ApiError extends Error {
@@ -43,6 +51,7 @@ export class ApiError extends Error {
     message: string,
     public readonly code: string,
     public readonly status: number,
+    public readonly details?: ApiErrorDetails,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -53,6 +62,13 @@ export class ApiError extends Error {
   get isTimeout()      { return this.status === 504 || this.code === 'AI_TIMEOUT'; }
   get isAuthError()    { return this.status === 502 && this.code === 'AI_AUTH_ERROR'; }
   get isRetryable()    { return this.isNetworkError || this.isTimeout || this.code === 'AI_PARSE_ERROR'; }
+
+  /** Наш собственный суточный бюджет токенов исчерпан — известно время сброса (details.resetAt). */
+  get isDailyBudgetExceeded() { return this.code === 'DAILY_TOKEN_BUDGET_EXCEEDED'; }
+  /** У AI-провайдера реально закончились токены/баланс — время восстановления неизвестно. */
+  get isQuotaExceeded()       { return this.code === 'AI_QUOTA_EXCEEDED'; }
+  /** Любая из двух ситуаций «лимит токенов исчерпан» — общий признак для роутинга на экран лимита. */
+  get isTokenLimitReached()   { return this.isDailyBudgetExceeded || this.isQuotaExceeded; }
 }
 
 function fallbackMessage(status: number): string {

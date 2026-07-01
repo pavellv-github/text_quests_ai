@@ -2,6 +2,7 @@ import { Injectable, Logger, InternalServerErrorException } from '@nestjs/common
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
 import { AiResponse } from '../quest/interfaces/ai-response.interface';
+import { TokenBudgetService } from '../token-budget/token-budget.service';
 
 // Конфигурация поддерживаемых провайдеров.
 // Groq и Mistral совместимы с OpenAI SDK — меняем только baseURL и ключ.
@@ -18,7 +19,10 @@ export class OpenAiService {
   private readonly model: string;
   private readonly provider: string;
 
-  constructor(private config: ConfigService) {
+  constructor(
+    private config: ConfigService,
+    private tokenBudget: TokenBudgetService,
+  ) {
     this.provider = this.config.get('AI_PROVIDER') || 'groq';
     const cfg = PROVIDERS[this.provider] ?? PROVIDERS.groq;
     this.model = this.config.get('AI_MODEL') || cfg.defaultModel;
@@ -49,6 +53,10 @@ export class OpenAiService {
   async chat(systemPrompt: string, userPrompt: string): Promise<AiResponse> {
     this.logger.debug(`Запрос → ${this.provider}/${this.model}`);
 
+    // Проверяем собственный суточный бюджет ДО обращения к провайдеру —
+    // если он уже исчерпан, нет смысла тратить время на сетевой запрос.
+    await this.tokenBudget.assertBudgetAvailable();
+
     let rawContent: string;
 
     try {
@@ -65,6 +73,10 @@ export class OpenAiService {
 
       rawContent = completion.choices[0]?.message?.content ?? '';
       if (!rawContent) throw new Error('Агент вернул пустой ответ');
+
+      // Учитываем фактически потраченные токены (prompt + completion) в суточном бюджете.
+      // Не await'им критично — но ждём, чтобы гарантировать порядок записи при частых запросах.
+      await this.tokenBudget.recordUsage(completion.usage?.total_tokens ?? 0);
     } catch (error) {
       this.logger.error(`Ошибка API (${this.provider}): ${error.message}`);
       throw error;

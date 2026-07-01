@@ -37,3 +37,12 @@ model QuestStep {
 
   @@index([sessionId, stepNumber])
 }
+
+// Учёт суточного расхода токенов AI — защита от неожиданного счёта провайдера.
+// Одна строка на календарный день (UTC), счётчик увеличивается после каждого ответа AI.
+model TokenUsage {
+  id         String   @id @default(cuid())
+  date       String   @unique // Ключ дня в формате YYYY-MM-DD
+  tokensUsed Int      @default(0) // Суммарно потрачено токенов за день (prompt + completion)
+  updatedAt  DateTime @updatedAt
+}

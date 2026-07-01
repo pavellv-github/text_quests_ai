@@ -10,11 +10,21 @@ import { AiResponse } from '../quest/interfaces/ai-response.interface';
  * Ошибки на которых имеет смысл делать retry.
  * Таймауты и ошибки парсинга JSON — временные сбои, второй запрос обычно проходит.
  * 429 (rate limit) и 401 (auth) — повторять бессмысленно, сразу бросаем клиенту.
+ *
+ * ВАЖНО: паттерны в нижнем регистре — isRetryable сравнивает их с уже
+ * lowercased error.message. Раньше 'ETIMEDOUT'/'ECONNRESET' были в верхнем
+ * регистре и из-за этого НИКОГДА не совпадали (case-sensitive .includes()
+ * против строчной строки) — сетевые обрывы с этими кодами не ретраились.
+ * Обнаружено юнит-тестом (game-engine.service.spec.ts), исправлено здесь.
  */
-const RETRYABLE_PATTERNS = ['timeout', 'ETIMEDOUT', 'ECONNRESET', 'невалидный json', 'parse_error'];
+const RETRYABLE_PATTERNS = ['timeout', 'etimedout', 'econnreset', 'невалидный json', 'parse_error'];
 
-/** Проверяет, стоит ли повторить запрос к AI при данной ошибке. */
-function isRetryable(error: Error): boolean {
+/**
+ * Проверяет, стоит ли повторить запрос к AI при данной ошибке.
+ * Экспортирована (а не приватная деталь класса) — чтобы покрыть unit-тестом
+ * саму логику классификации отдельно от оркестрации retry в GameEngineService.
+ */
+export function isRetryable(error: Error): boolean {
   const msg = error.message.toLowerCase();
   return RETRYABLE_PATTERNS.some((p) => msg.includes(p));
 }

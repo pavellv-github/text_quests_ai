@@ -1,0 +1,20 @@
+/**
+ * Минимальная jest-конфигурация для mobile.
+ *
+ * Намеренно НЕ используем `jest-expo`/RN-preset — они нужны только для рендер-тестов
+ * компонентов (@testing-library/react-native). Пока покрываем только чистую TS-логику
+ * (например ApiError в services/api.ts), которая не зависит от react-native рантайма,
+ * поэтому обычного ts-jest в node-окружении достаточно и он не тянет тяжёлые RN-моки.
+ *
+ * Если позже понадобятся тесты компонентов/экранов — здесь нужно будет подключить
+ * `jest-expo` как preset и @testing-library/react-native.
+ */
+module.exports = {
+  preset: 'ts-jest',
+  testEnvironment: 'node',
+  testMatch: ['**/*.spec.ts'],
+  moduleNameMapper: {
+    // Отражает "paths": { "@/*": ["./*"] } из tsconfig.json
+    '^@/(.*)$': '<rootDir>/$1',
+  },
+};

@@ -1,0 +1,140 @@
+import { ConfigService } from '@nestjs/config';
+import OpenAI from 'openai';
+import { OpenAiService } from './openai.service';
+import { TokenBudgetService } from '../token-budget/token-budget.service';
+
+/**
+ * Мокаем весь SDK openai — юнит-тесты не должны стучаться в реальный API.
+ * Конструктор `new OpenAI(...)` подменяется на jest.fn(); в beforeEach задаём
+ * реализацию, возвращающую объект нужной формы (`chat.completions.create`).
+ */
+jest.mock('openai', () => jest.fn());
+
+function createConfigMock(overrides: Record<string, string> = {}) {
+  const values: Record<string, string> = {
+    AI_PROVIDER: 'groq',
+    GROQ_API_KEY: 'test-key',
+    ...overrides,
+  };
+  return {
+    get: jest.fn((key: string) => values[key]),
+  } as unknown as ConfigService;
+}
+
+function createTokenBudgetMock() {
+  return {
+    assertBudgetAvailable: jest.fn().mockResolvedValue(undefined),
+    recordUsage: jest.fn().mockResolvedValue(undefined),
+  } as unknown as TokenBudgetService;
+}
+
+describe('OpenAiService', () => {
+  const mockCreate = jest.fn();
+
+  beforeEach(() => {
+    mockCreate.mockReset();
+    (OpenAI as unknown as jest.Mock).mockImplementation(() => ({
+      chat: { completions: { create: mockCreate } },
+    }));
+  });
+
+  function buildService(tokenBudget = createTokenBudgetMock()) {
+    return { service: new OpenAiService(createConfigMock(), tokenBudget), tokenBudget };
+  }
+
+  const validResponse = {
+    title: 'Название',
+    scene: 'Сцена',
+    choices: ['A', 'B'],
+    finished: false,
+    gameState: { currentStep: 1 },
+  };
+
+  it('бросает ошибку в конструкторе, если не задан API-ключ провайдера', () => {
+    expect(() => new OpenAiService(createConfigMock({ GROQ_API_KEY: '' }), createTokenBudgetMock()))
+      .toThrow(/Не задан ключ/);
+  });
+
+  it('проверяет суточный бюджет ДО обращения к провайдеру и не делает запрос, если он исчерпан', async () => {
+    const tokenBudget = createTokenBudgetMock();
+    (tokenBudget.assertBudgetAvailable as jest.Mock).mockRejectedValue(new Error('лимит исчерпан'));
+    const { service } = buildService(tokenBudget);
+
+    await expect(service.chat('sys', 'user')).rejects.toThrow('лимит исчерпан');
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('парсит валидный JSON-ответ и учитывает потраченные токены', async () => {
+    mockCreate.mockResolvedValue({
+      choices: [{ message: { content: JSON.stringify(validResponse) } }],
+      usage: { total_tokens: 321 },
+    });
+    const { service, tokenBudget } = buildService();
+
+    const result = await service.chat('sys', 'user');
+
+    expect(result.scene).toBe('Сцена');
+    expect(result.choices).toEqual(['A', 'B']);
+    expect(tokenBudget.recordUsage).toHaveBeenCalledWith(321);
+  });
+
+  it('достаёт JSON из ответа, обёрнутого в markdown-блок ```json ... ```', async () => {
+    const wrapped = '```json\n' + JSON.stringify(validResponse) + '\n```';
+    mockCreate.mockResolvedValue({
+      choices: [{ message: { content: wrapped } }],
+      usage: { total_tokens: 100 },
+    });
+    const { service } = buildService();
+
+    const result = await service.chat('sys', 'user');
+    expect(result.scene).toBe('Сцена');
+  });
+
+  it('бросает ошибку, если модель вернула невалидный JSON', async () => {
+    mockCreate.mockResolvedValue({
+      choices: [{ message: { content: 'это не json вообще' } }],
+      usage: { total_tokens: 10 },
+    });
+    const { service } = buildService();
+
+    await expect(service.chat('sys', 'user')).rejects.toThrow('невалидный JSON');
+  });
+
+  it('бросает ошибку, если агент вернул пустой ответ', async () => {
+    mockCreate.mockResolvedValue({ choices: [{ message: { content: '' } }] });
+    const { service } = buildService();
+
+    await expect(service.chat('sys', 'user')).rejects.toThrow('Агент вернул пустой ответ');
+  });
+
+  it('бросает ошибку, если в ответе отсутствует поле scene', async () => {
+    const { scene: _scene, ...withoutScene } = validResponse;
+    mockCreate.mockResolvedValue({
+      choices: [{ message: { content: JSON.stringify(withoutScene) } }],
+      usage: { total_tokens: 5 },
+    });
+    const { service } = buildService();
+
+    await expect(service.chat('sys', 'user')).rejects.toThrow('не вернул поле scene');
+  });
+
+  it('автоисправляет finished, если оно отсутствует, но choices пустой', async () => {
+    const { finished: _finished, ...rest } = validResponse;
+    mockCreate.mockResolvedValue({
+      choices: [{ message: { content: JSON.stringify({ ...rest, choices: [] }) } }],
+      usage: { total_tokens: 5 },
+    });
+    const { service } = buildService();
+
+    const result = await service.chat('sys', 'user');
+    expect(result.finished).toBe(true);
+  });
+
+  it('не записывает расход токенов, если запрос к провайдеру упал', async () => {
+    mockCreate.mockRejectedValue(new Error('Сетевой сбой'));
+    const { service, tokenBudget } = buildService();
+
+    await expect(service.chat('sys', 'user')).rejects.toThrow('Сетевой сбой');
+    expect(tokenBudget.recordUsage).not.toHaveBeenCalled();
+  });
+});

@@ -76,6 +76,20 @@ export default function GameScreen() {
         toValue: 1, duration: 200, useNativeDriver: true,
       }).start();
 
+      // Лимит токенов исчерпан — прогресс квеста уже не спасти повтором,
+      // уводим игрока на отдельный экран вместо тоста поверх игры.
+      if (error instanceof ApiError && error.isTokenLimitReached) {
+        router.push({
+          pathname: '/limit-reached',
+          params: {
+            variant: error.isDailyBudgetExceeded ? 'daily' : 'quota',
+            message: error.message,
+            resetAt: error.details?.resetAt ?? '',
+          },
+        });
+        return;
+      }
+
       // ApiError содержит читаемое сообщение от сервера
       const msg = error instanceof ApiError
         ? error.message

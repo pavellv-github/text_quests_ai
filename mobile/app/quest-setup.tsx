@@ -44,6 +44,20 @@ export default function QuestSetupScreen() {
       router.push('/game');
     },
     onError: (error: Error) => {
+      // Лимит токенов исчерпан (свой суточный бюджет или баланс провайдера) —
+      // это не временный сбой, тостом не отделаться, ведём на отдельный экран.
+      if (error instanceof ApiError && error.isTokenLimitReached) {
+        router.push({
+          pathname: '/limit-reached',
+          params: {
+            variant: error.isDailyBudgetExceeded ? 'daily' : 'quota',
+            message: error.message,
+            resetAt: error.details?.resetAt ?? '',
+          },
+        });
+        return;
+      }
+
       // ApiError уже содержит читаемое сообщение от сервера
       const msg = error instanceof ApiError
         ? error.message

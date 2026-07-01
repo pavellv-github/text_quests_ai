@@ -18,7 +18,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request  = ctx.getRequest<Request>();
 
-    const { status, code, message } = this.classify(exception);
+    const { status, code, message, details } = this.classify(exception);
 
     // Логируем только неожиданные 5xx
     if (status >= 500) {
@@ -32,12 +32,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: status,
       code,
       message,
+      // details — доп. данные для клиента (например { used, limit, resetAt }
+      // у TokenBudgetExceededException, чтобы экран мог построить таймер).
+      // Присутствует только если исключение их передало.
+      ...(details ? { details } : {}),
       path: request.url,
       timestamp: new Date().toISOString(),
     });
   }
 
-  private classify(exception: unknown): { status: number; code: string; message: string } {
+  private classify(exception: unknown): { status: number; code: string; message: string; details?: unknown } {
     // NestJS HttpException (NotFound, BadRequest и т.д.)
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
@@ -45,14 +49,38 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const message = typeof res === 'string'
         ? res
         : (res as any).message ?? 'Ошибка запроса';
-      return { status, code: this.codeFromStatus(status), message };
+      // Если исключение само указало код (например TokenBudgetExceededException) — используем его,
+      // иначе выводим код по HTTP-статусу.
+      const code = typeof res === 'object' && (res as any).code
+        ? (res as any).code
+        : this.codeFromStatus(status);
+      const details = typeof res === 'object' ? (res as any).details : undefined;
+      return { status, code, message, details };
     }
 
     // Ошибки от AI-провайдеров
     if (exception instanceof Error) {
       const msg = exception.message;
+      const lowerMsg = msg.toLowerCase();
 
-      if (msg.includes('429') || msg.toLowerCase().includes('rate limit')) {
+      // "Кончились токены/деньги" на стороне провайдера — реальная нехватка квоты
+      // на аккаунте (OpenAI/Groq/Mistral), а НЕ наш внутренний суточный лимит.
+      // Отличаем от обычного rate limit: проверяем эту ветку раньше, т.к. в тексте
+      // ошибки провайдера часто тоже встречается "429".
+      if (
+        lowerMsg.includes('insufficient_quota') ||
+        lowerMsg.includes('exceeded your current quota') ||
+        lowerMsg.includes('billing') ||
+        lowerMsg.includes('credit balance') // формулировка некоторых провайдеров при нулевом балансе
+      ) {
+        return {
+          status: HttpStatus.PAYMENT_REQUIRED,
+          code: 'AI_QUOTA_EXCEEDED',
+          message: 'У AI-провайдера закончились токены/баланс. Пополните счёт или смените провайдера в .env (AI_PROVIDER).',
+        };
+      }
+
+      if (msg.includes('429') || lowerMsg.includes('rate limit')) {
         return {
           status: HttpStatus.TOO_MANY_REQUESTS,
           code: 'AI_RATE_LIMIT',

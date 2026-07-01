@@ -56,6 +56,7 @@ function RootLayoutInner() {
       <Stack.Screen name="completion" />
       <Stack.Screen name="history/index" />
       <Stack.Screen name="history/[id]" />
+      <Stack.Screen name="limit-reached" />
     </Stack>
   );
 }

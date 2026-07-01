@@ -12,6 +12,7 @@ import { QuestModule } from './quest/quest.module';
  * ├── ConfigModule   — глобальные переменные окружения (.env)
  * ├── PrismaModule   — глобальный клиент PostgreSQL (доступен везде без импорта)
  * ├── OpenAiModule   — клиент AI-провайдера (OpenAI SDK с кастомным baseURL)
+ * │    └── TokenBudgetModule — суточный лимит токенов (защита от лишнего счёта)
  * └── QuestModule    — бизнес-логика квестов
  *      ├── QuestController  — HTTP-роуты
  *      ├── QuestService     — тонкий фасад
