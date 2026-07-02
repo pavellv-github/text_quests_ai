@@ -1,7 +1,13 @@
+import Constants from 'expo-constants';
+
 // Базовый URL backend API.
-// В разработке: локальный адрес машины (не localhost — симулятор/устройство не увидит)
-// В продакшене: заменить на реальный URL
-export const API_BASE_URL = 'http://localhost:3000';
+// В разработке: localhost не подходит — на реальном устройстве (и Android-эмуляторе)
+// это адрес самого телефона, а не машины с бэкендом. Поэтому берём IP машины
+// из Expo dev-сервера (hostUri, например "192.168.1.5:8081").
+// В продакшене: заменить на реальный URL.
+const devHost = Constants.expoConfig?.hostUri?.split(':')[0];
+
+export const API_BASE_URL = devHost ? `http://${devHost}:3000` : 'http://localhost:3000';
 
 // Жанры квестов
 export const GENRES = [
