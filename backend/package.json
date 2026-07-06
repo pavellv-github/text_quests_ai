@@ -6,6 +6,10 @@
   "scripts": {
     "build": "nest build",
     "start": "node dist/main",
+    "db:up": "docker compose up -d --wait db",
+    "db:down": "docker compose down",
+    "migrate:deploy": "prisma migrate deploy",
+    "dev": "yarn db:up && yarn migrate:deploy && yarn start:dev",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "prisma:generate": "prisma generate",

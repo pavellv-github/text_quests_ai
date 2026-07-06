@@ -1,0 +1,26 @@
+# PostgreSQL для локальной разработки.
+# Поднимается автоматически перед `yarn start:dev` (см. prestart:dev в package.json).
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: text_quests_db
+    restart: unless-stopped
+    environment:
+      # Должны совпадать с DATABASE_URL в .env
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: text_quests_ai
+    ports:
+      - "5432:5432"
+    volumes:
+      # Данные переживают перезапуск контейнера
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Позволяет `docker compose up --wait` дождаться готовности БД
+      test: ["CMD-SHELL", "pg_isready -U postgres -d text_quests_ai"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

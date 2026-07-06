@@ -27,32 +27,43 @@
 | Network | TanStack Query + Axios |
 | Storage | AsyncStorage |
 | Backend | NestJS + TypeScript |
-| БД | PostgreSQL + Prisma ORM |
+| БД | PostgreSQL (Docker) + Prisma ORM |
 | AI | OpenAI / Groq / Mistral |
 
 ## Структура проекта
 
 ```
 text_quests_ai/
-├── backend/      # NestJS API
-└── mobile/       # Expo React Native
+├── backend/                 # NestJS API
+│   └── docker-compose.yml   # PostgreSQL для разработки
+└── mobile/                  # Expo React Native
 ```
 
 ---
 
 ## Быстрый старт
 
+Запускаются в двух терминалах: сначала backend, затем mobile.
+
 ### 1. Backend
 
-**Требования:** Node.js 18+, PostgreSQL 14+
+**Требования:** Node.js 18+, Docker (PostgreSQL поднимается автоматически)
 
 ```bash
 cd backend
-npm install
+yarn install
 cp .env.example .env   # заполнить переменные
-npm run prisma:generate
-npm run prisma:migrate
-npm run start:dev
+yarn prisma:generate
+yarn dev               # всё разом: БД (Docker) → миграции → API
+```
+
+Каждый шаг отдельно:
+
+```bash
+yarn db:up             # только PostgreSQL в Docker
+yarn migrate:deploy    # только применить миграции
+yarn start:dev         # только API (watch-режим)
+yarn db:down           # остановить БД
 ```
 
 Swagger UI: http://localhost:3000/api/docs
@@ -63,9 +74,17 @@ Swagger UI: http://localhost:3000/api/docs
 
 ```bash
 cd mobile
-npm install
+yarn install
 # Указать IP машины в constants/index.ts → API_BASE_URL
-npm run ios
+yarn ios
+```
+
+Команды:
+
+```bash
+yarn start     # Expo dev-сервер (QR-код для устройства)
+yarn ios       # Expo + iOS-симулятор
+yarn android   # Expo + Android-эмулятор
 ```
 
 > IP машины в локальной сети: `ipconfig getifaddr en0` (macOS).  
