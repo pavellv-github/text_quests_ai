@@ -7,8 +7,12 @@ import { TokenBudgetService } from '../token-budget/token-budget.service';
  * Мокаем весь SDK openai — юнит-тесты не должны стучаться в реальный API.
  * Конструктор `new OpenAI(...)` подменяется на jest.fn(); в beforeEach задаём
  * реализацию, возвращающую объект нужной формы (`chat.completions.create`).
+ *
+ * ВАЖНО: esModuleInterop выключен, поэтому `import OpenAI from 'openai'`
+ * компилируется в `require('openai').default` — мок обязан отдавать
+ * конструктор именно в поле `default`, иначе OpenAI === undefined.
  */
-jest.mock('openai', () => jest.fn());
+jest.mock('openai', () => ({ __esModule: true, default: jest.fn() }));
 
 function createConfigMock(overrides: Record<string, string> = {}) {
   const values: Record<string, string> = {

@@ -16,5 +16,7 @@ module.exports = {
   moduleNameMapper: {
     // Отражает "paths": { "@/*": ["./*"] } из tsconfig.json
     '^@/(.*)$': '<rootDir>/$1',
+    // expo-constants — ESM, jest в node-окружении его не парсит; подменяем стабом
+    '^expo-constants$': '<rootDir>/test/stubs/expo-constants.ts',
   },
 };
