@@ -45,9 +45,9 @@ export default function LimitReachedScreen() {
 
   function handlePrimaryAction() {
     // Если таймер истёк — пробуем снова (сбрасываем застрявший квест и возвращаемся к настройке).
-    // Если ещё ждём или это quota-ошибка — просто уходим на главный экран.
+    // Если ещё ждём или это quota-ошибка — просто уходим на главный экран (навигация).
     resetQuest();
-    router.replace('/quest-setup');
+    router.replace(timerExpired ? '/quest-setup' : '/home');
   }
 
   return (

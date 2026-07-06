@@ -9,11 +9,13 @@
   &nbsp;&nbsp;
   <img src="docs/screenshots/02_onboarding.svg" width="160" alt="Онбординг" />
   &nbsp;&nbsp;
-  <img src="docs/screenshots/03_setup.svg" width="160" alt="Настройка квеста" />
+  <img src="docs/screenshots/03_home.svg" width="160" alt="Навигация" />
   &nbsp;&nbsp;
-  <img src="docs/screenshots/04_game.svg" width="160" alt="Игровой экран" />
+  <img src="docs/screenshots/04_setup.svg" width="160" alt="Настройка квеста" />
   &nbsp;&nbsp;
-  <img src="docs/screenshots/05_completion.svg" width="160" alt="Завершение" />
+  <img src="docs/screenshots/05_game.svg" width="160" alt="Игровой экран" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/06_completion.svg" width="160" alt="Завершение" />
 </div>
 
 <br>

@@ -23,7 +23,7 @@ export default function OnboardingScreen() {
   async function handleContinue() {
     if (!canContinue) return;
     await setUserName(name.trim());
-    router.replace('/quest-setup');
+    router.replace('/home'); // после ввода имени — на экран навигации
   }
 
   return (

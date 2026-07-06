@@ -30,7 +30,7 @@ export default function SplashScreen() {
     ]).start(() => {
       // После анимации — переход на нужный экран
       if (isOnboardingDone) {
-        router.replace('/quest-setup');
+        router.replace('/home'); // навигация: новый квест / истории
       } else {
         router.replace('/onboarding');
       }

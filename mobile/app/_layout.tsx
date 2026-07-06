@@ -51,6 +51,7 @@ function RootLayoutInner() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="onboarding" />
+      <Stack.Screen name="home" />
       <Stack.Screen name="quest-setup" />
       <Stack.Screen name="game" />
       <Stack.Screen name="completion" />

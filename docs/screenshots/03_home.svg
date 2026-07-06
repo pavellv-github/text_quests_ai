@@ -1,0 +1,19 @@
+<svg viewBox="0 0 170 340" xmlns="http://www.w3.org/2000/svg" role="img">
+  <title>Home screen — навигация: новый квест или истории</title>
+  <rect x="0" y="0" width="170" height="340" rx="28" fill="#1a1a1a"/>
+  <rect x="55" y="7" width="60" height="13" rx="6" fill="#0d0d0d"/>
+  <rect x="7" y="22" width="156" height="296" rx="18" fill="#ffffff"/>
+  <rect x="55" y="326" width="60" height="4" rx="2" fill="#444444"/>
+  <!-- Логотип: глаз (как на сплэше, уменьшенный) -->
+  <path d="M85 95 C 95 95 102 101 105 105.5 C 102 110 95 116 85 116 C 75 116 68 110 65 105.5 C 68 101 75 95 85 95 Z" fill="#000000"/>
+  <circle cx="85" cy="105.5" r="5" fill="#ffffff"/>
+  <circle cx="85" cy="105.5" r="2.5" fill="#000000"/>
+  <text x="85" y="138" font-family="-apple-system, sans-serif" font-size="17" font-weight="700" fill="#000000" text-anchor="middle" letter-spacing="-0.5">Zыrk</text>
+  <text x="85" y="153" font-family="-apple-system, sans-serif" font-size="8" fill="#888888" text-anchor="middle">Привет, Павел!</text>
+  <!-- Основная кнопка -->
+  <rect x="19" y="180" width="132" height="28" rx="9" fill="#000000"/>
+  <text x="85" y="198" font-family="-apple-system, sans-serif" font-size="9.5" font-weight="600" fill="#ffffff" text-anchor="middle">▶  Новый квест</text>
+  <!-- Вторичная кнопка -->
+  <rect x="19" y="214" width="132" height="28" rx="9" fill="#ffffff" stroke="#dddddd" stroke-width="1.5"/>
+  <text x="85" y="232" font-family="-apple-system, sans-serif" font-size="9.5" font-weight="600" fill="#000000" text-anchor="middle">📖  Мои истории</text>
+</svg>
