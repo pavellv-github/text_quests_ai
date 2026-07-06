@@ -40,6 +40,12 @@ export function isRetryable(error: Error): boolean {
  *
  * Намеренно НЕ знает о HTTP — это зона QuestController/QuestService.
  */
+/**
+ * Максимум хранимых историй в БД. Старые сессии удаляются при создании новой —
+ * защита от бесконтрольного роста таблиц QuestSession/QuestStep.
+ */
+export const MAX_STORED_SESSIONS = 5;
+
 @Injectable()
 export class GameEngineService {
   private readonly logger = new Logger(GameEngineService.name);
@@ -71,6 +77,25 @@ export class GameEngineService {
       }
       throw err;
     }
+  }
+
+  /**
+   * Удаляет сессии сверх лимита MAX_STORED_SESSIONS (самые старые по createdAt).
+   * Шаги (QuestStep) удаляются каскадно — onDelete: Cascade в schema.prisma.
+   */
+  private async pruneOldSessions(): Promise<void> {
+    // Берём id всех сессий, начиная с (лимит+1)-й по свежести
+    const stale = await this.prisma.questSession.findMany({
+      select: { id: true },
+      orderBy: { createdAt: 'desc' },
+      skip: MAX_STORED_SESSIONS,
+    });
+    if (stale.length === 0) return;
+
+    await this.prisma.questSession.deleteMany({
+      where: { id: { in: stale.map((s) => s.id) } },
+    });
+    this.logger.log(`Удалено старых сессий: ${stale.length}`);
   }
 
   /**
@@ -123,6 +148,11 @@ export class GameEngineService {
         },
       },
     });
+
+    // Чистим старые истории сверх лимита — не блокируем ответ клиенту при сбое
+    await this.pruneOldSessions().catch((err) =>
+      this.logger.warn(`Не удалось удалить старые сессии: ${err.message}`),
+    );
 
     return {
       sessionId:   session.id,
