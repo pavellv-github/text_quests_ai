@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "AI Quest",
+    "name": "Zыrk",
     "slug": "text-quests-ai",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,19 +13,19 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.aiquestapp.mobile"
+      "bundleIdentifier": "com.zyrk.mobile"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.aiquestapp.mobile"
+      "package": "com.zyrk.mobile"
     },
     "plugins": [
       "expo-router"
     ],
-    "scheme": "aiquestapp",
+    "scheme": "zyrk",
     "extra": {
       "eas": {
         "projectId": "your-eas-project-id"

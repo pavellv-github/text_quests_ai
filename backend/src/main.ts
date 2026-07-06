@@ -23,7 +23,7 @@ async function bootstrap() {
   // Swagger доступен только в разработке — не нужен в продакшене.
   if (process.env.NODE_ENV !== 'production') {
     const config = new DocumentBuilder()
-      .setTitle('AI Quest API')
+      .setTitle('Zыrk API')
       .setDescription('Backend для текстовых квестов с ИИ-нарратором')
       .setVersion('1.0')
       .build();
@@ -32,7 +32,7 @@ async function bootstrap() {
 
   const port = process.env.PORT || 3000;
   await app.listen(port);
-  console.log(`🚀 AI Quest backend запущен: http://localhost:${port}`);
+  console.log(`🚀 Zыrk backend запущен: http://localhost:${port}`);
   console.log(`📖 Swagger UI: http://localhost:${port}/api/docs`);
 }
 

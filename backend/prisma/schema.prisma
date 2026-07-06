@@ -1,4 +1,4 @@
-// Prisma schema для AI Quest
+// Prisma schema для Zыrk
 
 generator client {
   provider = "prisma-client-js"

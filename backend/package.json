@@ -1,7 +1,7 @@
 {
   "name": "text-quests-ai-backend",
   "version": "0.1.0",
-  "description": "AI Quest backend API — NestJS + Prisma + OpenAI",
+  "description": "Zыrk backend API — NestJS + Prisma + OpenAI",
   "scripts": {
     "build": "nest build",
     "start": "node dist/main",

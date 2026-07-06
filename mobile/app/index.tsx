@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, Animated, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons'; // Иконка глаза для логотипа
 import { router } from 'expo-router';
 import { useUserStore } from '@/store/useUserStore';
 import { COLORS, FONTS } from '@/constants';
@@ -39,8 +40,14 @@ export default function SplashScreen() {
   return (
     <View style={styles.container}>
       <Animated.View style={{ opacity }}>
-        {/* Логотип — текст. В будущем заменить на Image */}
-        <Text style={styles.logo}>AI Quest</Text>
+        {/* Логотип — иконка глаза + название */}
+        <Ionicons
+          name="eye" // Векторная иконка глаза из набора Ionicons
+          size={72}
+          color={COLORS.text}
+          style={styles.eyeIcon}
+        />
+        <Text style={styles.logo}>Zыrk</Text>
         <Text style={styles.tagline}>Твоя история, твои решения</Text>
       </Animated.View>
     </View>
@@ -53,6 +60,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  eyeIcon: {
+    // Центрируем иконку над текстом логотипа
+    textAlign: 'center',
+    marginBottom: 12,
   },
   logo: {
     fontSize: 42,
