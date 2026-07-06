@@ -142,7 +142,7 @@ export default function GameScreen() {
               key={`${currentStep}-${index}`}
               label={choice}
               onPress={() => mutation.mutate(choice)}
-              loading={mutation.isPending}
+              loading={mutation.isPending && mutation.variables === choice}
               disabled={mutation.isPending}
             />
           ))
