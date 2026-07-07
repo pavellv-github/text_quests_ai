@@ -23,7 +23,14 @@
       "package": "com.zyrk.mobile"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "@sentry/react-native/expo",
+        {
+          "organization": "your-sentry-org",
+          "project": "zyrk-mobile"
+        }
+      ]
     ],
     "scheme": "zyrk",
     "extra": {

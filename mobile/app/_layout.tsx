@@ -3,8 +3,32 @@ import { Stack } from 'expo-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
 import { View, ActivityIndicator } from 'react-native';
+import * as Sentry from '@sentry/react-native';
 import { useUserStore } from '@/store/useUserStore';
+import { getDeviceId } from '@/services/device';
 import { COLORS } from '@/constants';
+
+/**
+ * Crash-репорты для бета-теста: без них «у меня не работает» от тестера
+ * не воспроизвести. DSN задаётся через EXPO_PUBLIC_SENTRY_DSN (eas.json / .env);
+ * без DSN Sentry просто выключен (enabled: false) — локальная разработка
+ * не шлёт ничего и не падает.
+ *
+ * Инициализация на уровне модуля (до первого рендера) — чтобы поймать
+ * и ошибки самого старта приложения.
+ */
+Sentry.init({
+  dsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
+  enabled: !!process.env.EXPO_PUBLIC_SENTRY_DSN,
+  // Для маленькой группы тестеров шлём 100% трейсов — данных мало, каждый ценен
+  tracesSampleRate: 1.0,
+});
+
+// Привязываем события к анонимному deviceId — тестер из письма фидбека
+// сможет назвать свой ID, и мы найдём его крэши в Sentry.
+getDeviceId()
+  .then((id) => Sentry.setUser({ id }))
+  .catch(() => { /* нет id — события останутся анонимными, не критично */ });
 
 /**
  * QueryClient с минимальными настройками:
@@ -62,7 +86,7 @@ function RootLayoutInner() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <StatusBar style="dark" />
@@ -70,3 +94,7 @@ export default function RootLayout() {
     </QueryClientProvider>
   );
 }
+
+// Sentry.wrap оборачивает корневой компонент в ErrorBoundary —
+// ловит ошибки рендера React, а не только нативные крэши и JS-исключения.
+export default Sentry.wrap(RootLayout);
