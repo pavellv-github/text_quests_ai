@@ -10,7 +10,8 @@ node_modules/
 backend/dist/
 
 # ─── Prisma ──────────────────────────────────────────────────────────────────
-backend/prisma/migrations/
+# migrations/ НЕ игнорируем: миграции — часть кода, prisma migrate deploy
+# на проде (Docker) берёт их из репозитория
 
 # ─── Expo / React Native ─────────────────────────────────────────────────────
 mobile/.expo/
