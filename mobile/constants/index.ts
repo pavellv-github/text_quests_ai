@@ -9,6 +9,9 @@ const devHost = Constants.expoConfig?.hostUri?.split(':')[0];
 
 export const API_BASE_URL = devHost ? `http://${devHost}:3000` : 'http://localhost:3000';
 
+// Email для фидбека тестеров (кнопка «Сообщить о проблеме» на home-экране)
+export const FEEDBACK_EMAIL = 'pasharus73@gmail.com';
+
 // Жанры квестов
 export const GENRES = [
   'Фэнтези',

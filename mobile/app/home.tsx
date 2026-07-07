@@ -1,9 +1,11 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Linking, Platform, Alert } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { useUserStore } from '@/store/useUserStore';
-import { COLORS, FONTS } from '@/constants';
+import { getDeviceId } from '@/services/device';
+import { COLORS, FONTS, FEEDBACK_EMAIL } from '@/constants';
 
 /**
  * Экран навигации (домашний) — показывается после онбординга/сплэша.
@@ -11,7 +13,36 @@ import { COLORS, FONTS } from '@/constants';
  * Отсюда два пути:
  * - «Новый квест» → /quest-setup (настройка и старт)
  * - «Мои истории» → /history (список сохранённых прохождений, максимум 5 — лимит на бэке)
+ * Плюс ссылка «Сообщить о проблеме» — фидбек тестеров на почту.
  */
+
+/**
+ * Открывает почтовый клиент с предзаполненным письмом фидбека.
+ * В теле — версия приложения, платформа и deviceId: по этим данным
+ * отчёт тестера можно сопоставить с его крэшами в Sentry.
+ */
+async function openFeedbackEmail() {
+  const deviceId = await getDeviceId().catch(() => 'unknown');
+  const version  = Constants.expoConfig?.version ?? '?';
+
+  const subject = encodeURIComponent('Zыrk: отзыв о бета-версии');
+  const body = encodeURIComponent(
+    'Опишите проблему или идею:\n\n\n'
+    + '— Служебная информация (не удаляйте) —\n'
+    + `Версия: ${version} (${Platform.OS})\n`
+    + `Устройство: ${deviceId}\n`,
+  );
+
+  const url = `mailto:${FEEDBACK_EMAIL}?subject=${subject}&body=${body}`;
+  // canOpenURL на iOS без почтового клиента вернёт false — подскажем адрес вручную
+  const canOpen = await Linking.canOpenURL(url).catch(() => false);
+  if (canOpen) {
+    await Linking.openURL(url);
+  } else {
+    Alert.alert('Почтовый клиент не найден', `Напишите нам на ${FEEDBACK_EMAIL}`);
+  }
+}
+
 export default function HomeScreen() {
   const { userName } = useUserStore();
 
@@ -45,6 +76,16 @@ export default function HomeScreen() {
           <Text style={styles.secondaryButtonText}>Мои истории</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Фидбек тестеров: скромная ссылка внизу, не конкурирует с основными действиями */}
+      <TouchableOpacity
+        style={styles.feedbackLink}
+        onPress={openFeedbackEmail}
+        activeOpacity={0.6}
+      >
+        <Ionicons name="chatbubble-ellipses-outline" size={16} color={COLORS.textSecondary} />
+        <Text style={styles.feedbackText}>Сообщить о проблеме</Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -103,5 +144,18 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     fontSize: FONTS.button,
     fontWeight: '600',
+  },
+  feedbackLink: {
+    position: 'absolute',
+    bottom: 40,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    padding: 8, // увеличенная зона нажатия при мелком тексте
+  },
+  feedbackText: {
+    color: COLORS.textSecondary,
+    fontSize: FONTS.caption,
   },
 });
