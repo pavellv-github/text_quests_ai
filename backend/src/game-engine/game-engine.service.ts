@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { OpenAiService } from '../openai/openai.service';
 import { PromptBuilderService } from '../prompt-builder/prompt-builder.service';
@@ -41,8 +41,10 @@ export function isRetryable(error: Error): boolean {
  * Намеренно НЕ знает о HTTP — это зона QuestController/QuestService.
  */
 /**
- * Максимум хранимых историй в БД. Старые сессии удаляются при создании новой —
- * защита от бесконтрольного роста таблиц QuestSession/QuestStep.
+ * Максимум хранимых историй НА УСТРОЙСТВО. Старые сессии удаляются при создании
+ * новой — защита от бесконтрольного роста таблиц QuestSession/QuestStep.
+ * Лимит per-device (не глобальный!) — иначе новый квест одного тестера
+ * удалял бы истории других.
  */
 export const MAX_STORED_SESSIONS = 5;
 
@@ -65,28 +67,29 @@ export class GameEngineService {
    * @param system  системный промпт (правила нарратора)
    * @param user    пользовательский промпт (GameState + выбор)
    */
-  private async callAi(system: string, user: string): Promise<AiResponse> {
+  private async callAi(system: string, user: string, deviceId: string): Promise<AiResponse> {
     try {
-      return await this.openai.chat(system, user);
+      return await this.openai.chat(system, user, deviceId);
     } catch (err) {
       if (isRetryable(err)) {
         this.logger.warn(`Временная ошибка AI, retry через 1.5 сек: ${err.message}`);
         await new Promise((r) => setTimeout(r, 1500));
         // Второй раз без retry — если снова сбой, пусть летит к клиенту
-        return this.openai.chat(system, user);
+        return this.openai.chat(system, user, deviceId);
       }
       throw err;
     }
   }
 
   /**
-   * Удаляет сессии сверх лимита MAX_STORED_SESSIONS (самые старые по createdAt).
+   * Удаляет сессии УСТРОЙСТВА сверх лимита MAX_STORED_SESSIONS (самые старые по createdAt).
    * Шаги (QuestStep) удаляются каскадно — onDelete: Cascade в schema.prisma.
    */
-  private async pruneOldSessions(): Promise<void> {
-    // Берём id всех сессий, начиная с (лимит+1)-й по свежести
+  private async pruneOldSessions(deviceId: string): Promise<void> {
+    // Берём id сессий устройства, начиная с (лимит+1)-й по свежести
     const stale = await this.prisma.questSession.findMany({
       select: { id: true },
+      where: { deviceId },
       orderBy: { createdAt: 'desc' },
       skip: MAX_STORED_SESSIONS,
     });
@@ -95,7 +98,7 @@ export class GameEngineService {
     await this.prisma.questSession.deleteMany({
       where: { id: { in: stale.map((s) => s.id) } },
     });
-    this.logger.log(`Удалено старых сессий: ${stale.length}`);
+    this.logger.log(`Удалено старых сессий устройства ${deviceId}: ${stale.length}`);
   }
 
   /**
@@ -108,10 +111,11 @@ export class GameEngineService {
    * 4. Сохраняем сессию и первый шаг в БД
    * 5. Возвращаем данные клиенту
    *
-   * @param dto параметры квеста от пользователя
+   * @param dto      параметры квеста от пользователя
+   * @param deviceId идентификатор устройства (изоляция данных + лимиты)
    * @throws если AI недоступен или вернул невалидный ответ
    */
-  async createQuest(dto: CreateQuestDto) {
+  async createQuest(dto: CreateQuestDto, deviceId: string) {
     // Резолвим 'Случайный' в конкретный жанр на стороне сервера,
     // чтобы сохранить реальный жанр в БД (нужен для истории)
     const genres = [
@@ -126,11 +130,12 @@ export class GameEngineService {
     const systemPrompt = this.promptBuilder.buildSystemPrompt(genre, dto.difficulty, dto.totalSteps);
     const userPrompt   = this.promptBuilder.buildFirstStepPrompt(dto.heroName, genre, dto.difficulty, dto.totalSteps);
 
-    const aiResponse = await this.callAi(systemPrompt, userPrompt);
+    const aiResponse = await this.callAi(systemPrompt, userPrompt, deviceId);
 
     // Сохраняем сессию и первый шаг атомарно — нельзя иметь сессию без шага 1
     const session = await this.prisma.questSession.create({
       data: {
+        deviceId,
         heroName:    dto.heroName,
         genre,
         difficulty:  dto.difficulty,
@@ -150,7 +155,7 @@ export class GameEngineService {
     });
 
     // Чистим старые истории сверх лимита — не блокируем ответ клиенту при сбое
-    await this.pruneOldSessions().catch((err) =>
+    await this.pruneOldSessions(deviceId).catch((err) =>
       this.logger.warn(`Не удалось удалить старые сессии: ${err.message}`),
     );
 
@@ -178,22 +183,39 @@ export class GameEngineService {
    * Транзакция гарантирует что БД не окажется в промежуточном состоянии
    * если один из трёх запросов упадёт.
    *
-   * @param sessionId ID активной сессии
-   * @param choice    выбранный вариант (должен быть из списка choices предыдущего ответа)
-   * @throws NotFoundException  если сессия не найдена
+   * @param sessionId  ID активной сессии
+   * @param choice     выбранный вариант (должен быть из списка choices предыдущего ответа)
+   * @param deviceId   идентификатор устройства — сессия должна принадлежать ему
+   * @param clientStep номер шага, на который отвечает клиент (дедуп даблтапа), опционален
+   * @throws NotFoundException   если сессия не найдена или принадлежит другому устройству
    * @throws BadRequestException если квест уже завершён
+   * @throws ConflictException   если шаг уже обработан (дубль запроса)
    */
-  async nextStep(sessionId: string, choice: string) {
+  async nextStep(sessionId: string, choice: string, deviceId: string, clientStep?: number) {
     const session = await this.prisma.questSession.findUnique({ where: { id: sessionId } });
 
-    if (!session) throw new NotFoundException('Сессия не найдена');
+    // Чужая сессия = 404 (а не 403) — не раскрываем, что такой id существует.
+    // session.deviceId === '' — legacy-сессии до введения deviceId, доступ разрешаем.
+    if (!session || (session.deviceId && session.deviceId !== deviceId)) {
+      throw new NotFoundException('Сессия не найдена');
+    }
     if (session.finished) throw new BadRequestException('Квест уже завершён');
+
+    // Быстрый дедуп ДО обращения к AI: клиент отвечает на шаг N,
+    // а сервер уже на N+1 → это дубль (даблтап/повтор после успеха).
+    // Не тратим деньги на генерацию, которую выбросим.
+    if (clientStep !== undefined && clientStep !== session.currentStep) {
+      throw new ConflictException({
+        message: 'Этот шаг уже обработан. Обновите экран.',
+        code: 'STEP_ALREADY_PROCESSED',
+      });
+    }
 
     const gameState    = session.gameState as unknown as GameState;
     const systemPrompt = this.promptBuilder.buildSystemPrompt(session.genre, session.difficulty, session.totalSteps);
     const userPrompt   = this.promptBuilder.buildNextStepPrompt(gameState, choice);
 
-    const aiResponse = await this.callAi(systemPrompt, userPrompt);
+    const aiResponse = await this.callAi(systemPrompt, userPrompt, deviceId);
 
     const nextStep = gameState.currentStep + 1;
 
@@ -201,23 +223,36 @@ export class GameEngineService {
     // (1) фиксируем выбор в предыдущем шаге
     // (2) создаём новый шаг с текстом от AI
     // (3) обновляем состояние сессии
-    await this.prisma.$transaction([
-      this.prisma.questStep.updateMany({
-        where: { sessionId, stepNumber: gameState.currentStep },
-        data:  { choiceMade: choice },
-      }),
-      this.prisma.questStep.create({
-        data: { sessionId, stepNumber: nextStep, sceneText: aiResponse.scene },
-      }),
-      this.prisma.questSession.update({
-        where: { id: sessionId },
-        data: {
-          currentStep: nextStep,
-          gameState:   aiResponse.gameState as any,
-          finished:    aiResponse.finished,
-        },
-      }),
-    ]);
+    try {
+      await this.prisma.$transaction([
+        this.prisma.questStep.updateMany({
+          where: { sessionId, stepNumber: gameState.currentStep },
+          data:  { choiceMade: choice },
+        }),
+        this.prisma.questStep.create({
+          data: { sessionId, stepNumber: nextStep, sceneText: aiResponse.scene },
+        }),
+        this.prisma.questSession.update({
+          where: { id: sessionId },
+          data: {
+            currentStep: nextStep,
+            gameState:   aiResponse.gameState as any,
+            finished:    aiResponse.finished,
+          },
+        }),
+      ]);
+    } catch (err) {
+      // P2002 — нарушение unique(sessionId, stepNumber): два КОНКУРЕНТНЫХ запроса
+      // прошли проверку выше одновременно, первый успел записать шаг.
+      // Страховка на уровне БД — быстрая проверка выше не атомарна.
+      if (err?.code === 'P2002') {
+        throw new ConflictException({
+          message: 'Этот шаг уже обработан. Обновите экран.',
+          code: 'STEP_ALREADY_PROCESSED',
+        });
+      }
+      throw err;
+    }
 
     return {
       sessionId,
@@ -234,15 +269,19 @@ export class GameEngineService {
    * Возвращает полный текст прохождения для экрана «Читать историю».
    *
    * @param sessionId ID завершённой (или активной) сессии
-   * @throws NotFoundException если квест не найден
+   * @param deviceId  идентификатор устройства — сессия должна принадлежать ему
+   * @throws NotFoundException если квест не найден или принадлежит другому устройству
    */
-  async getHistory(sessionId: string) {
+  async getHistory(sessionId: string, deviceId: string) {
     const session = await this.prisma.questSession.findUnique({
       where:   { id: sessionId },
       include: { steps: { orderBy: { stepNumber: 'asc' } } },
     });
 
-    if (!session) throw new NotFoundException('Квест не найден');
+    // Чужая сессия = 404, legacy ('' в deviceId) — разрешаем (см. nextStep)
+    if (!session || (session.deviceId && session.deviceId !== deviceId)) {
+      throw new NotFoundException('Квест не найден');
+    }
 
     return {
       sessionId:   session.id,

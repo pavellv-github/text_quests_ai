@@ -1,5 +1,5 @@
-import { IsString } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsString, IsInt, IsOptional, Min } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
  * DTO для следующего шага квеста (POST /quest/step).
@@ -14,4 +14,16 @@ export class QuestStepDto {
   @ApiProperty({ description: 'Текст выбранного варианта (один из choices предыдущего ответа)' })
   @IsString()
   choice: string;
+
+  /**
+   * Номер шага, НА который игрок отвечает (= currentStep на клиенте).
+   * Защита от даблтапа/повтора: если сервер уже ушёл дальше —
+   * вернётся 409 STEP_ALREADY_PROCESSED вместо второй генерации.
+   * Optional — для обратной совместимости со старыми клиентами.
+   */
+  @ApiPropertyOptional({ description: 'Номер шага, на который отвечает игрок (дедуп повторных запросов)' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  stepNumber?: number;
 }

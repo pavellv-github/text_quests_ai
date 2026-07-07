@@ -55,6 +55,8 @@ describe('GameEngineService — retry на временные ошибки AI', 
   };
 
   const dto = { heroName: 'Герой', genre: 'Фэнтези', difficulty: 'Средняя', totalSteps: 20 };
+  // deviceId обязателен с введением изоляции по устройствам (бета-тест)
+  const deviceId = 'test-device-0001';
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -76,7 +78,7 @@ describe('GameEngineService — retry на временные ошибки AI', 
       title: validAiResponse.title,
     });
 
-    const resultPromise = service.createQuest(dto as any);
+    const resultPromise = service.createQuest(dto as any, deviceId);
 
     // callAi ждёт 1.5с перед повтором — прокручиваем таймер вручную, не тратя реальное время теста
     await jest.advanceTimersByTimeAsync(1500);
@@ -91,7 +93,7 @@ describe('GameEngineService — retry на временные ошибки AI', 
     const chat = jest.fn().mockRejectedValueOnce(new Error('429 Too Many Requests'));
     const { service } = buildService(chat);
 
-    await expect(service.createQuest(dto as any)).rejects.toThrow('429 Too Many Requests');
+    await expect(service.createQuest(dto as any, deviceId)).rejects.toThrow('429 Too Many Requests');
     expect(chat).toHaveBeenCalledTimes(1);
   });
 
@@ -103,7 +105,7 @@ describe('GameEngineService — retry на временные ошибки AI', 
 
     const { service } = buildService(chat);
 
-    const resultPromise = service.createQuest(dto as any);
+    const resultPromise = service.createQuest(dto as any, deviceId);
     // Подавляем unhandledRejection до того как реально дождёмся результата ниже
     resultPromise.catch(() => {});
 

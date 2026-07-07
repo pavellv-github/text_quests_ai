@@ -6,7 +6,7 @@ import { QuestStepDto } from './dto/quest-step.dto';
 
 /**
  * QuestService — тонкий слой между контроллером и GameEngine.
- * Здесь можно добавить авторизацию, rate limiting, аналитику.
+ * Здесь можно добавить авторизацию, аналитику.
  */
 @Injectable()
 export class QuestService {
@@ -15,23 +15,25 @@ export class QuestService {
     private prisma: PrismaService,
   ) {}
 
-  create(dto: CreateQuestDto) {
-    return this.gameEngine.createQuest(dto);
+  create(dto: CreateQuestDto, deviceId: string) {
+    return this.gameEngine.createQuest(dto, deviceId);
   }
 
-  step(dto: QuestStepDto) {
-    return this.gameEngine.nextStep(dto.sessionId, dto.choice);
+  step(dto: QuestStepDto, deviceId: string) {
+    return this.gameEngine.nextStep(dto.sessionId, dto.choice, deviceId, dto.stepNumber);
   }
 
-  getHistory(sessionId: string) {
-    return this.gameEngine.getHistory(sessionId);
+  getHistory(sessionId: string, deviceId: string) {
+    return this.gameEngine.getHistory(sessionId, deviceId);
   }
 
   /**
-   * Список всех завершённых квестов (для экрана «История»).
+   * Список квестов текущего устройства (для экрана «История»).
+   * Фильтр по deviceId — тестеры не видят чужие истории.
    */
-  async getSessions() {
+  async getSessions(deviceId: string) {
     return this.prisma.questSession.findMany({
+      where: { deviceId },
       select: {
         id: true,
         title: true,
