@@ -12,6 +12,10 @@ datasource db {
 // Игровая сессия — одно прохождение квеста
 model QuestSession {
   id          String      @id @default(cuid())
+  // Анонимный идентификатор устройства (uuid, генерируется клиентом).
+  // Заменяет авторизацию на этапе бета-теста: сессии видны только своему устройству.
+  // default("") — для строк, созданных до введения deviceId (legacy).
+  deviceId    String      @default("")
   heroName    String      // Имя героя
   genre       String      // Жанр квеста
   difficulty  String      // Сложность
@@ -23,6 +27,8 @@ model QuestSession {
   steps       QuestStep[] // Все сцены прохождения
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
+
+  @@index([deviceId]) // фильтрация «мои истории» по устройству
 }
 
 // Один шаг (сцена) в прохождении квеста
@@ -35,7 +41,10 @@ model QuestStep {
   choiceMade String?      // Выбор, который сделал игрок (null для последнего шага)
   createdAt  DateTime     @default(now())
 
-  @@index([sessionId, stepNumber])
+  // UNIQUE вместо обычного индекса — защита от даблтапа на уровне БД:
+  // два конкурентных POST /quest/step не смогут создать один и тот же шаг —
+  // второй упадёт с P2002 и будет превращён в 409 Conflict (GameEngineService).
+  @@unique([sessionId, stepNumber])
 }
 
 // Учёт суточного расхода токенов AI — защита от неожиданного счёта провайдера.
@@ -45,4 +54,17 @@ model TokenUsage {
   date       String   @unique // Ключ дня в формате YYYY-MM-DD
   tokensUsed Int      @default(0) // Суммарно потрачено токенов за день (prompt + completion)
   updatedAt  DateTime @updatedAt
+}
+
+// Суточный расход токенов ПО УСТРОЙСТВУ — второй уровень защиты бюджета.
+// Глобальный лимит (TokenUsage) защищает кошелёк, per-device лимит не даёт
+// одному активному тестеру сжечь весь дневной бюджет остальным.
+model DeviceTokenUsage {
+  id         String   @id @default(cuid())
+  date       String   // Ключ дня YYYY-MM-DD (UTC)
+  deviceId   String   // Идентификатор устройства
+  tokensUsed Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([date, deviceId]) // одна строка на устройство в день (upsert-ключ)
 }
