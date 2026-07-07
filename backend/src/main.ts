@@ -7,6 +7,11 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // За прокси хостинга (Railway/Fly/Render) реальный IP клиента приходит
+  // в X-Forwarded-For. Без trust proxy throttler видел бы IP балансировщика —
+  // один общий rate limit на ВСЕХ пользователей сразу.
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+
   // Единый формат ошибок { statusCode, code, message } для всего приложения.
   // Должен регистрироваться ДО ValidationPipe — иначе ошибки валидации
   // улетают в дефолтный NestJS-обработчик.
