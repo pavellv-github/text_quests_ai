@@ -75,11 +75,12 @@ describe('OpenAiService', () => {
     });
     const { service, tokenBudget } = buildService();
 
-    const result = await service.chat('sys', 'user');
+    const result = await service.chat('sys', 'user', 'test-device-0001');
 
     expect(result.scene).toBe('Сцена');
     expect(result.choices).toEqual(['A', 'B']);
-    expect(tokenBudget.recordUsage).toHaveBeenCalledWith(321);
+    // Второй аргумент — deviceId: расход пишется и в персональный счётчик устройства
+    expect(tokenBudget.recordUsage).toHaveBeenCalledWith(321, 'test-device-0001');
   });
 
   it('достаёт JSON из ответа, обёрнутого в markdown-блок ```json ... ```', async () => {

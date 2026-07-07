@@ -50,12 +50,13 @@ export class OpenAiService {
    * Если JSON mode недоступен (редкие кастомные модели), extractJson()
    * достанет объект из произвольного текста как запасной вариант.
    */
-  async chat(systemPrompt: string, userPrompt: string): Promise<AiResponse> {
+  async chat(systemPrompt: string, userPrompt: string, deviceId?: string): Promise<AiResponse> {
     this.logger.debug(`Запрос → ${this.provider}/${this.model}`);
 
     // Проверяем собственный суточный бюджет ДО обращения к провайдеру —
     // если он уже исчерпан, нет смысла тратить время на сетевой запрос.
-    await this.tokenBudget.assertBudgetAvailable();
+    // deviceId включает дополнительный персональный лимит устройства.
+    await this.tokenBudget.assertBudgetAvailable(deviceId);
 
     let rawContent: string;
 
@@ -76,7 +77,7 @@ export class OpenAiService {
 
       // Учитываем фактически потраченные токены (prompt + completion) в суточном бюджете.
       // Не await'им критично — но ждём, чтобы гарантировать порядок записи при частых запросах.
-      await this.tokenBudget.recordUsage(completion.usage?.total_tokens ?? 0);
+      await this.tokenBudget.recordUsage(completion.usage?.total_tokens ?? 0, deviceId);
     } catch (error) {
       this.logger.error(`Ошибка API (${this.provider}): ${error.message}`);
       throw error;

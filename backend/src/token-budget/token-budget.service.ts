@@ -29,6 +29,7 @@ import { TokenBudgetExceededException } from './token-budget-exceeded.exception'
 export class TokenBudgetService {
   private readonly logger = new Logger(TokenBudgetService.name);
   private readonly dailyLimit: number;
+  private readonly dailyDeviceLimit: number;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -37,6 +38,11 @@ export class TokenBudgetService {
     // Дефолт 200_000 токенов/день — щедро для отладки, но не даёт "прожечь" ключ незаметно
     const configured = Number(this.config.get('DAILY_TOKEN_LIMIT'));
     this.dailyLimit = Number.isFinite(configured) && configured > 0 ? configured : 200_000;
+
+    // Per-device лимит: один активный тестер не должен сжигать общий бюджет.
+    // Дефолт 50_000 ≈ 25–30 игровых шагов в день — достаточно для теста.
+    const perDevice = Number(this.config.get('DAILY_TOKEN_LIMIT_PER_DEVICE'));
+    this.dailyDeviceLimit = Number.isFinite(perDevice) && perDevice > 0 ? perDevice : 50_000;
   }
 
   /** Ключ текущих суток в UTC, формат YYYY-MM-DD — используется как первичный ключ записи. */
@@ -52,17 +58,38 @@ export class TokenBudgetService {
     return rows[0]?.tokensUsed ?? 0;
   }
 
+  /** Сколько токенов уже потратило устройство сегодня. */
+  async getTodayDeviceUsage(deviceId: string): Promise<number> {
+    const rows = await this.prisma.$queryRaw<{ tokensUsed: number }[]>`
+      SELECT "tokensUsed" FROM "DeviceTokenUsage"
+      WHERE "date" = ${this.todayKey()} AND "deviceId" = ${deviceId}
+    `;
+    return rows[0]?.tokensUsed ?? 0;
+  }
+
   /**
    * Проверяет, есть ли ещё запас бюджета. Вызывать ДО запроса к AI —
    * чтобы не тратить время на сетевой запрос, который всё равно придётся отклонить.
    *
-   * @throws TokenBudgetExceededException если суточный лимит уже достигнут
+   * Два уровня: глобальный (защита кошелька) и per-device (честное
+   * распределение бюджета между тестерами).
+   *
+   * @param deviceId устройство, для которого проверяем персональный лимит
+   * @throws TokenBudgetExceededException если любой из лимитов достигнут
    */
-  async assertBudgetAvailable(): Promise<void> {
+  async assertBudgetAvailable(deviceId?: string): Promise<void> {
     const used = await this.getTodayUsage();
     if (used >= this.dailyLimit) {
       this.logger.warn(`Суточный бюджет токенов исчерпан: ${used}/${this.dailyLimit}`);
       throw new TokenBudgetExceededException(used, this.dailyLimit);
+    }
+
+    if (deviceId) {
+      const deviceUsed = await this.getTodayDeviceUsage(deviceId);
+      if (deviceUsed >= this.dailyDeviceLimit) {
+        this.logger.warn(`Суточный лимит устройства ${deviceId} исчерпан: ${deviceUsed}/${this.dailyDeviceLimit}`);
+        throw new TokenBudgetExceededException(deviceUsed, this.dailyDeviceLimit);
+      }
     }
   }
 
@@ -71,7 +98,7 @@ export class TokenBudgetService {
    * Ошибки записи намеренно не пробрасываются наверх — игрок не должен
    * получать 500-ку только потому, что не удалось обновить счётчик учёта.
    */
-  async recordUsage(tokens: number): Promise<void> {
+  async recordUsage(tokens: number, deviceId?: string): Promise<void> {
     if (!tokens || tokens <= 0) return;
 
     try {
@@ -81,6 +108,16 @@ export class TokenBudgetService {
         ON CONFLICT ("date")
         DO UPDATE SET "tokensUsed" = "TokenUsage"."tokensUsed" + ${tokens}, "updatedAt" = NOW()
       `;
+
+      // Персональный счётчик устройства — той же upsert-схемой
+      if (deviceId) {
+        await this.prisma.$executeRaw`
+          INSERT INTO "DeviceTokenUsage" ("id", "date", "deviceId", "tokensUsed", "updatedAt")
+          VALUES (${randomUUID()}, ${this.todayKey()}, ${deviceId}, ${tokens}, NOW())
+          ON CONFLICT ("date", "deviceId")
+          DO UPDATE SET "tokensUsed" = "DeviceTokenUsage"."tokensUsed" + ${tokens}, "updatedAt" = NOW()
+        `;
+      }
     } catch (err) {
       this.logger.warn(`Не удалось записать расход токенов: ${err.message}`);
     }
@@ -89,5 +126,10 @@ export class TokenBudgetService {
   /** Текущий суточный лимит (для логов/диагностики). */
   get limit(): number {
     return this.dailyLimit;
+  }
+
+  /** Суточный лимит одного устройства (для логов/диагностики). */
+  get deviceLimit(): number {
+    return this.dailyDeviceLimit;
   }
 }
