@@ -1,0 +1,10 @@
+# Не тащим в Docker-контекст локальные артефакты —
+# ускоряет сборку и исключает утечку секретов из .env
+node_modules
+dist
+coverage
+.env
+.env.*
+!.env.example
+*.log
+docker-compose.yml

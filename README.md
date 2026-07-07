@@ -105,6 +105,17 @@ yarn android   # Expo + Android-эмулятор
 | `MISTRAL_API_KEY` | Ключ Mistral | `...` |
 | `AI_MODEL` | Модель (опционально) | `llama-3.3-70b-versatile` |
 | `OPENAI_MOCK` | Мок-режим без API | `true` / `false` |
+| `DAILY_TOKEN_LIMIT` | Суточный бюджет токенов на всё приложение | `200000` |
+| `DAILY_TOKEN_LIMIT_PER_DEVICE` | Суточный бюджет на одно устройство | `50000` |
+
+## Переменные окружения (mobile)
+
+Переменные с префиксом `EXPO_PUBLIC_` инлайнятся в бандл при сборке. Задаются в `mobile/eas.json` (для сборок) или `mobile/.env` (локально).
+
+| Переменная | Описание |
+|---|---|
+| `EXPO_PUBLIC_API_URL` | URL задеплоенного backend (без неё берётся IP dev-сервера) |
+| `EXPO_PUBLIC_SENTRY_DSN` | DSN проекта Sentry; пусто — crash-репорты выключены |
 
 ### Бесплатные провайдеры ИИ
 
@@ -118,12 +129,47 @@ yarn android   # Expo + Android-эмулятор
 
 ## API
 
+Все `/quest/*` эндпоинты требуют заголовок `x-device-id` — анонимный uuid устройства (клиент генерирует его сам при первом запуске). По нему изолируются данные и считаются персональные лимиты токенов.
+
 | Метод | Эндпоинт | Описание |
 |---|---|---|
 | POST | `/quest/create` | Создать квест, получить первую сцену |
-| POST | `/quest/step` | Следующий шаг (выбор игрока) |
-| GET | `/quest/history/:id` | Полный текст завершённого квеста |
-| GET | `/quest/sessions` | Список всех квестов |
+| POST | `/quest/step` | Следующий шаг; `stepNumber` в теле — дедуп даблтапа (повтор → 409) |
+| GET | `/quest/history/:id` | Полный текст квеста (только своего устройства) |
+| GET | `/quest/sessions` | Список квестов текущего устройства |
+| GET | `/health` | Живость сервиса + доступность БД (для хостинга) |
+
+Rate limit: 30 запросов/мин с одного IP (`@nestjs/throttler`).
+
+---
+
+## Деплой backend (Railway / Fly.io / Render)
+
+В `backend/` есть готовый `Dockerfile` (multi-stage, миграции применяются при старте контейнера).
+
+1. Создать проект на [Railway](https://railway.app) (или Fly.io/Render) и подключить репозиторий, root directory — `backend/`.
+2. Добавить в проект PostgreSQL-плагин — он даст `DATABASE_URL`.
+3. Задать переменные окружения: `DATABASE_URL`, `AI_PROVIDER`, ключ провайдера, `NODE_ENV=production`, лимиты токенов.
+4. Health check хостинга указать на `GET /health`.
+5. Полученный публичный URL прописать в `mobile/eas.json` → `EXPO_PUBLIC_API_URL`.
+
+## Дистрибуция mobile (EAS Build)
+
+```bash
+cd mobile
+yarn install                      # подтянуть новые зависимости (sentry, expo-crypto)
+npm i -g eas-cli && eas login
+eas init                          # запишет реальный projectId в app.json
+# В eas.json заменить REPLACE-WITH-YOUR-BACKEND-URL и (опц.) вписать Sentry DSN.
+# В app.json заменить organization/project в плагине @sentry/react-native/expo.
+
+eas build --profile preview --platform ios       # → TestFlight (нужен Apple Developer, $99/год)
+eas build --profile preview --platform android   # → .apk/.aab для internal testing
+```
+
+- iOS: `eas submit -p ios` зальёт сборку в TestFlight, тестеры добавляются по email.
+- Android: internal testing в Google Play Console или раздача .apk напрямую.
+- Sentry: crash-репорты работают только в EAS-сборках (dev build / TestFlight), в Expo Go нативная часть недоступна.
 
 ---
 

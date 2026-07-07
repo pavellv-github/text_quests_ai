@@ -1,13 +1,17 @@
 import Constants from 'expo-constants';
 
-// Базовый URL backend API.
-// В разработке: localhost не подходит — на реальном устройстве (и Android-эмуляторе)
-// это адрес самого телефона, а не машины с бэкендом. Поэтому берём IP машины
-// из Expo dev-сервера (hostUri, например "192.168.1.5:8081").
-// В продакшене: заменить на реальный URL.
+// Базовый URL backend API. Приоритет:
+// 1. EXPO_PUBLIC_API_URL — задаётся в eas.json (сборки для тестеров) или в .env
+//    (переменные с префиксом EXPO_PUBLIC_ инлайнятся в бандл на этапе сборки)
+// 2. IP машины из Expo dev-сервера (hostUri, например "192.168.1.5:8081") —
+//    локальная разработка; localhost не подходит: на реальном устройстве
+//    (и Android-эмуляторе) это адрес самого телефона, а не машины с бэкендом
+// 3. localhost — запасной вариант (web/симулятор без dev-сервера)
 const devHost = Constants.expoConfig?.hostUri?.split(':')[0];
 
-export const API_BASE_URL = devHost ? `http://${devHost}:3000` : 'http://localhost:3000';
+export const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL
+  ?? (devHost ? `http://${devHost}:3000` : 'http://localhost:3000');
 
 // Email для фидбека тестеров (кнопка «Сообщить о проблеме» на home-экране)
 export const FEEDBACK_EMAIL = 'pasharus73@gmail.com';
