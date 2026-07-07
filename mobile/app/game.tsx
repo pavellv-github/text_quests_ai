@@ -47,7 +47,9 @@ export default function GameScreen() {
   const { toast, showToast, hideToast } = useToast();
 
   const mutation = useMutation({
-    mutationFn: (choice: string) => makeStep(sessionId!, choice),
+    // currentStep уходит на сервер как «шаг, на который отвечаю» —
+    // дубль запроса (даблтап/повтор) получит 409 вместо второй генерации
+    mutationFn: (choice: string) => makeStep(sessionId!, choice, currentStep),
 
     onMutate: (choice) => {
       lastChoice.current = choice;
@@ -87,6 +89,14 @@ export default function GameScreen() {
             resetAt: error.details?.resetAt ?? '',
           },
         });
+        return;
+      }
+
+      // Дубль шага (409): сервер уже обработал этот выбор — например,
+      // ответ первого запроса потерялся в сети, а повтор пришёл вторым.
+      // Повторять бессмысленно, просто сообщаем без кнопки retry.
+      if (error instanceof ApiError && error.isDuplicateStep) {
+        showToast(error.message, 'error');
         return;
       }
 

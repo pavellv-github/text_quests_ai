@@ -33,6 +33,7 @@ export const DIFFICULTIES = ['Лёгкая', 'Средняя', 'Сложная']
 export const STORAGE_KEYS = {
   USER_NAME: 'user_name',
   COMPLETED_QUESTS: 'completed_quests', // локальный кеш завершённых квестов
+  DEVICE_ID: 'device_id', // анонимный uuid устройства (см. services/device.ts)
 } as const;
 
 // Цветовая палитра — минималистичная (белый фон, чёрный текст)

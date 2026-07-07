@@ -18,5 +18,8 @@ module.exports = {
     '^@/(.*)$': '<rootDir>/$1',
     // expo-constants — ESM, jest в node-окружении его не парсит; подменяем стабом
     '^expo-constants$': '<rootDir>/test/stubs/expo-constants.ts',
+    // expo-crypto и AsyncStorage тянутся через services/device.ts (deviceId) — те же ESM-проблемы
+    '^expo-crypto$': '<rootDir>/test/stubs/expo-crypto.ts',
+    '^@react-native-async-storage/async-storage$': '<rootDir>/test/stubs/async-storage.ts',
   },
 };

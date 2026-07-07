@@ -1,10 +1,24 @@
 import axios, { AxiosError } from 'axios';
 import { API_BASE_URL } from '@/constants';
+import { getDeviceId } from '@/services/device';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 35_000,
   headers: { 'Content-Type': 'application/json' },
+});
+
+/**
+ * Перехватчик запросов — подставляет x-device-id в каждый запрос.
+ *
+ * Сервер требует этот заголовок для изоляции данных («мои истории»
+ * видны только своему устройству) и персональных лимитов токенов.
+ * getDeviceId() асинхронный только при первом вызове (чтение AsyncStorage),
+ * дальше отдаёт uuid из памяти — накладных расходов нет.
+ */
+api.interceptors.request.use(async (config) => {
+  config.headers['x-device-id'] = await getDeviceId();
+  return config;
 });
 
 /**
@@ -62,6 +76,9 @@ export class ApiError extends Error {
   get isTimeout()      { return this.status === 504 || this.code === 'AI_TIMEOUT'; }
   get isAuthError()    { return this.status === 502 && this.code === 'AI_AUTH_ERROR'; }
   get isRetryable()    { return this.isNetworkError || this.isTimeout || this.code === 'AI_PARSE_ERROR'; }
+
+  /** Шаг уже обработан сервером — дубль запроса (даблтап или повтор после успеха). */
+  get isDuplicateStep() { return this.code === 'STEP_ALREADY_PROCESSED'; }
 
   /** Наш собственный суточный бюджет токенов исчерпан — известно время сброса (details.resetAt). */
   get isDailyBudgetExceeded() { return this.code === 'DAILY_TOKEN_BUDGET_EXCEEDED'; }
@@ -134,8 +151,14 @@ export async function createQuest(params: CreateQuestParams): Promise<QuestStepR
   return res.data;
 }
 
-export async function makeStep(sessionId: string, choice: string): Promise<QuestStepResponse> {
-  const res = await api.post<QuestStepResponse>('/quest/step', { sessionId, choice });
+/**
+ * Следующий шаг квеста.
+ * @param stepNumber номер шага, НА который отвечает игрок (= currentStep).
+ *   Сервер сравнивает его со своим состоянием: если уже ушёл дальше —
+ *   вернёт 409 STEP_ALREADY_PROCESSED вместо повторной генерации (дедуп даблтапа).
+ */
+export async function makeStep(sessionId: string, choice: string, stepNumber?: number): Promise<QuestStepResponse> {
+  const res = await api.post<QuestStepResponse>('/quest/step', { sessionId, choice, stepNumber });
   return res.data;
 }
 
