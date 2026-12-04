@@ -4,7 +4,10 @@ import { getDeviceId } from '@/services/device';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 35_000,
+  timeout: (() => {
+    const ms = Number(process.env.EXPO_PUBLIC_API_TIMEOUT_MS);
+    return Number.isInteger(ms) && ms >= 1000 && ms <= 250_000 ? ms : 35_000;
+  })(),
   headers: { 'Content-Type': 'application/json' },
 });
 

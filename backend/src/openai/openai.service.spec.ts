@@ -143,3 +143,45 @@ describe('OpenAiService', () => {
     expect(tokenBudget.recordUsage).not.toHaveBeenCalled();
   });
 });
+
+describe('Ollama provider', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('uses the native structured endpoint without a cloud key and records token usage', async () => {
+    const state = { scene: 'Сцена', choices: ['Следовать'], finished: false, gameState: { currentStep: 1 } };
+    const call = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      message: { content: JSON.stringify(state) }, prompt_eval_count: 21, eval_count: 13,
+    })));
+    const budget = createTokenBudgetMock();
+    const service = new OpenAiService(createConfigMock({
+      AI_PROVIDER: 'ollama', OLLAMA_BASE_URL: 'http://ollama:11434', GROQ_API_KEY: '',
+    }), budget);
+    await expect(service.chat('sys', 'user', 'test-device')).resolves.toEqual(state);
+    const [url, req] = call.mock.calls[0];
+    expect(url).toBe('http://ollama:11434/api/chat');
+    expect(JSON.parse(req!.body as string)).toMatchObject({
+      model: 'qwen3:4b-instruct', stream: false, think: false,
+      format: { required: ['scene', 'choices', 'gameState', 'finished'] },
+    });
+    expect(req!.headers).not.toHaveProperty('Authorization');
+    expect(budget.recordUsage).toHaveBeenCalledWith(34, 'test-device');
+  });
+
+  it('does not contact Ollama when the daily budget is exhausted', async () => {
+    const fetch = jest.spyOn(globalThis, 'fetch');
+    const budget = createTokenBudgetMock();
+    (budget.assertBudgetAvailable as jest.Mock).mockRejectedValue(new Error('quota'));
+    const service = new OpenAiService(createConfigMock({ AI_PROVIDER: 'ollama' }), budget);
+    await expect(service.chat('sys', 'user')).rejects.toThrow('quota');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('reports an Ollama failure without falling back to an external provider', async () => {
+    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 503 }));
+    const budget = createTokenBudgetMock();
+    const service = new OpenAiService(createConfigMock({ AI_PROVIDER: 'ollama' }), budget);
+    await expect(service.chat('sys', 'user')).rejects.toThrow('HTTP 503');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(budget.recordUsage).not.toHaveBeenCalled();
+  });
+});

@@ -142,7 +142,7 @@ export class GameEngineService {
         totalSteps:  dto.totalSteps,
         currentStep: 1,
         title:       aiResponse.title || 'Безымянная история',
-        gameState:   aiResponse.gameState as any,
+        gameState:   { ...aiResponse.gameState, currentStep: 1, maxSteps: dto.totalSteps } as any,
         finished:    false,
         steps: {
           create: {
@@ -211,7 +211,11 @@ export class GameEngineService {
       });
     }
 
-    const gameState    = session.gameState as unknown as GameState;
+    const gameState: GameState = {
+      ...(session.gameState as unknown as GameState),
+      currentStep: session.currentStep,
+      maxSteps: session.totalSteps,
+    };
     const systemPrompt = this.promptBuilder.buildSystemPrompt(session.genre, session.difficulty, session.totalSteps);
     const userPrompt   = this.promptBuilder.buildNextStepPrompt(gameState, choice);
 
@@ -236,7 +240,7 @@ export class GameEngineService {
           where: { id: sessionId },
           data: {
             currentStep: nextStep,
-            gameState:   aiResponse.gameState as any,
+            gameState:   { ...aiResponse.gameState, currentStep: nextStep, maxSteps: session.totalSteps } as any,
             finished:    aiResponse.finished,
           },
         }),

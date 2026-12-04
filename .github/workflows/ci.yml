@@ -1,0 +1,76 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: zyrk-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    name: ${{ matrix.project }} tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [backend, mobile]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: |
+          corepack enable
+          yarn install --frozen-lockfile --non-interactive
+      - if: matrix.project == 'backend'
+        run: yarn prisma:generate
+      - run: yarn test --runInBand
+      - if: matrix.project == 'backend'
+        run: yarn build
+      - if: matrix.project == 'mobile'
+        run: yarn tsc --noEmit
+  container:
+    name: Image, migrations and health
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: docker build --pull --tag zyrk:ci backend
+      - name: Smoke test against disposable PostgreSQL
+        run: |
+          set -Eeuo pipefail
+          trap 'docker rm -f ci-zyrk-api ci-zyrk-db >/dev/null 2>&1 || true; docker network rm ci-zyrk >/dev/null 2>&1 || true' EXIT
+          docker network create --internal ci-zyrk
+          docker run -d --name ci-zyrk-db --network ci-zyrk \
+            -e POSTGRES_USER=zyrk -e POSTGRES_PASSWORD=ci-only -e POSTGRES_DB=zyrk \
+            postgres:16-bookworm
+          for i in {1..30}; do
+            if docker exec ci-zyrk-db pg_isready -h 127.0.0.1 -U zyrk -d zyrk; then break; fi
+            sleep 2
+          done
+          docker exec ci-zyrk-db pg_isready -h 127.0.0.1 -U zyrk -d zyrk
+          docker run -d --name ci-zyrk-api --network ci-zyrk \
+            -e DATABASE_URL=postgresql://zyrk:ci-only@ci-zyrk-db:5432/zyrk \
+            -e AI_PROVIDER=ollama -e OLLAMA_BASE_URL=http://127.0.0.1:11434 zyrk:ci
+          for i in {1..30}; do
+            if docker exec ci-zyrk-api node -e "fetch('http://127.0.0.1:3000/health').then(async r=>{const s=await r.json();process.exit(r.ok && s.db==='up'?0:1)}).catch(()=>process.exit(1))"; then
+              docker exec ci-zyrk-db psql -U zyrk -d zyrk -v ON_ERROR_STOP=1 -Atc 'SELECT 1 FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL LIMIT 1' | grep -Fx 1
+              exit 0
+            fi
+            if [ "$(docker inspect --format '{{.State.Running}}' ci-zyrk-api)" != true ]; then break; fi
+            sleep 2
+          done
+          docker logs --tail 60 ci-zyrk-api
+          exit 1

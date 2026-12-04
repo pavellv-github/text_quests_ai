@@ -1,7 +1,8 @@
-import { Injectable, Logger, InternalServerErrorException } from '@nestjs/common';
+import { Injectable, Logger, InternalServerErrorException, BadGatewayException, GatewayTimeoutException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
 import { AiResponse } from '../quest/interfaces/ai-response.interface';
+import { OLLAMA_QUEST_SCHEMA } from './ollama-quest.schema';
 import { TokenBudgetService } from '../token-budget/token-budget.service';
 
 // Конфигурация поддерживаемых провайдеров.
@@ -15,7 +16,9 @@ const PROVIDERS: Record<string, { baseURL?: string; apiKeyEnv: string; defaultMo
 @Injectable()
 export class OpenAiService {
   private readonly logger = new Logger(OpenAiService.name);
-  private readonly client: OpenAI;
+  private readonly client?: OpenAI;
+  private readonly ollamaUrl?: string;
+  private readonly ollamaTimeout: number = 120_000;
   private readonly model: string;
   private readonly provider: string;
 
@@ -24,6 +27,20 @@ export class OpenAiService {
     private tokenBudget: TokenBudgetService,
   ) {
     this.provider = this.config.get('AI_PROVIDER') || 'groq';
+    if (this.provider === 'ollama') {
+      const url = new URL(this.config.get<string>('OLLAMA_BASE_URL') || 'http://127.0.0.1:11434');
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+        throw new Error('Invalid OLLAMA_BASE_URL');
+      }
+      this.ollamaUrl = new URL('/api/chat', url).href;
+      this.model = this.config.get<string>('AI_MODEL') || 'qwen3:4b-instruct';
+      const timeout = Number(this.config.get<string>('OLLAMA_TIMEOUT_MS'));
+      if (Number.isInteger(timeout) && timeout >= 1000 && timeout <= 240_000) {
+        this.ollamaTimeout = timeout;
+      }
+      this.logger.log(`Провайдер: ollama | Модель: ${this.model}`);
+      return;
+    }
     const cfg = PROVIDERS[this.provider] ?? PROVIDERS.groq;
     this.model = this.config.get('AI_MODEL') || cfg.defaultModel;
 
@@ -59,9 +76,15 @@ export class OpenAiService {
     await this.tokenBudget.assertBudgetAvailable(deviceId);
 
     let rawContent: string;
+    let usedTokens: number;
 
     try {
-      const completion = await this.client.chat.completions.create({
+      if (this.ollamaUrl) {
+        ({ content: rawContent, tokens: usedTokens } = await this.chatOllama(
+          this.ollamaUrl, systemPrompt, userPrompt,
+        ));
+      } else {
+        const completion = await this.client!.chat.completions.create({
         model: this.model,
         response_format: { type: 'json_object' }, // поддерживается OpenAI, Groq, Mistral
         messages: [
@@ -72,12 +95,14 @@ export class OpenAiService {
         max_tokens: 1800,
       });
 
-      rawContent = completion.choices[0]?.message?.content ?? '';
+        rawContent = completion.choices[0]?.message?.content ?? '';
+        usedTokens = completion.usage?.total_tokens ?? 0;
+      }
       if (!rawContent) throw new Error('Агент вернул пустой ответ');
 
       // Учитываем фактически потраченные токены (prompt + completion) в суточном бюджете.
       // Не await'им критично — но ждём, чтобы гарантировать порядок записи при частых запросах.
-      await this.tokenBudget.recordUsage(completion.usage?.total_tokens ?? 0, deviceId);
+      await this.tokenBudget.recordUsage(usedTokens, deviceId);
     } catch (error) {
       this.logger.error(`Ошибка API (${this.provider}): ${error.message}`);
       throw error;
@@ -87,9 +112,50 @@ export class OpenAiService {
     const response = this.parseResponse(rawContent);
 
     this.validateResponse(response);
+    if (this.ollamaUrl && (!response.gameState || !Number.isInteger(response.gameState.currentStep))) {
+      throw new BadGatewayException('Локальная модель не вернула состояние квеста.');
+    }
 
     this.logger.debug(`Шаг ${response.gameState?.currentStep}, finished=${response.finished}`);
     return response;
+  }
+
+  private async chatOllama(url: string, system: string, user: string) {
+    const signal = AbortSignal.timeout(this.ollamaTimeout);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        redirect: 'error',
+        signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: this.model,
+          stream: false,
+          think: false,
+          format: OLLAMA_QUEST_SCHEMA,
+          messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+          options: { temperature: 0.4, num_ctx: 4096, num_predict: 1400 },
+        }),
+      });
+      if (!response.ok) {
+        throw new BadGatewayException(`Локальная модель недоступна (HTTP ${response.status}).`);
+      }
+      const result = await response.json() as {
+        message?: { content?: string };
+        prompt_eval_count?: number;
+        eval_count?: number;
+      };
+      return {
+        content: result.message?.content ?? '',
+        tokens: (result.prompt_eval_count ?? 0) + (result.eval_count ?? 0),
+      };
+    } catch (error) {
+      if (signal.aborted) {
+        throw new GatewayTimeoutException('Локальная модель не успела ответить.');
+      }
+      if (error instanceof BadGatewayException) throw error;
+      throw new BadGatewayException('Не удалось получить ответ от локальной модели.');
+    }
   }
 
   /**
@@ -112,7 +178,7 @@ export class OpenAiService {
     try {
       return JSON.parse(text) as AiResponse;
     } catch {
-      this.logger.error('Не удалось распарсить ответ агента:', text.slice(0, 300));
+      this.logger.error('Не удалось распарсить JSON ответа агента');
       throw new InternalServerErrorException('Агент вернул невалидный JSON. Попробуйте ещё раз.');
     }
   }

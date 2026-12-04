@@ -199,3 +199,22 @@ NestJS Backend
 История на 300 шагов ≈ 30 000 токенов (~$0.03/запрос на gpt-4o-mini).  
 GameState ≈ 500 токенов (~$0.0005/запрос).  
 **Экономия ~60×** — модели передаётся только компактный JSON с персонажами, флагами, инвентарём и кратким резюме последних сцен.
+
+
+## Local Ollama and CI
+
+To use an existing local model without a cloud key, set `AI_PROVIDER=ollama`,
+`OLLAMA_BASE_URL=http://127.0.0.1:11434` (or its internal Docker address),
+and optionally `AI_MODEL=qwen3:4b-instruct`. No external AI fallback is used.
+The API uses Ollama's native structured response format. `OLLAMA_TIMEOUT_MS`
+defaults to 120000. For a slower local model, set
+`EXPO_PUBLIC_API_TIMEOUT_MS=125000` in the Expo client and restart Expo.
+`GET /health` verifies the API and PostgreSQL; create a test quest to verify the model.
+
+The GitHub workflow tests the API and mobile app, builds the Docker image, and
+checks Prisma migrations and health against disposable PostgreSQL. The home
+deployment is pull-based: it checks for a successful CI run for the exact
+`main` commit, then builds and swaps the local API container, with rollback
+on a failed health check. Prisma changes pause automatic updates for a manual
+backup and migration review. The workflow does not contact the home server or
+require any provider secrets. PostgreSQL and Ollama stay private to Docker.
