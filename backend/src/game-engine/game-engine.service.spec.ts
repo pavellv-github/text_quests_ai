@@ -30,6 +30,52 @@ describe('isRetryable', () => {
   });
 });
 
+describe('GameEngineService — контекст следующей сцены', () => {
+  const session = {
+    id: 'quest-1', deviceId: 'device-1', finished: false, currentStep: 2,
+    totalSteps: 20, genre: 'Фэнтези', difficulty: 'Средняя', heroName: 'Герой',
+    title: 'История', gameState: { recentSummary: 'Краткое содержание' },
+  };
+
+  function buildStepService(scene: { sceneText: string } | null) {
+    const prisma = {
+      questSession: { findUnique: jest.fn().mockResolvedValue(session), update: jest.fn() },
+      questStep: {
+        findUnique: jest.fn().mockResolvedValue(scene),
+        updateMany: jest.fn(), create: jest.fn(),
+      },
+      $transaction: jest.fn().mockResolvedValue([]),
+    };
+    const openai = { chat: jest.fn().mockResolvedValue({
+      scene: 'Ты открываешь дверь.', choices: ['Войти', 'Подождать', 'Отойти'],
+      finished: false, gameState: { currentStep: 3 },
+    }) };
+    const prompt = new PromptBuilderService();
+    return { prisma, openai, service: new GameEngineService(prisma as any, openai as any, prompt) };
+  }
+
+  it('передаёт в модель только текущую сцену выбранной сессии вместе с действием', async () => {
+    const { prisma, openai, service } = buildStepService({ sceneText: 'Перед тобой закрытая дверь.' });
+    await service.nextStep('quest-1', 'Открыть дверь', 'device-1', 2);
+    expect(prisma.questStep.findUnique).toHaveBeenCalledWith({
+      where: { sessionId_stepNumber: { sessionId: 'quest-1', stepNumber: 2 } },
+      select: { sceneText: true },
+    });
+    const prompt = openai.chat.mock.calls[0][1];
+    expect(prompt).toContain('Перед тобой закрытая дверь.');
+    expect(prompt).toContain('Открыть дверь');
+    expect(prompt).toContain('Краткое содержание');
+  });
+
+  it('не вызывает модель и не меняет сессию, если текущая сцена отсутствует', async () => {
+    const { prisma, openai, service } = buildStepService(null);
+    await expect(service.nextStep('quest-1', 'Открыть дверь', 'device-1', 2))
+      .rejects.toThrow('Текущая сцена истории не найдена');
+    expect(openai.chat).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
 describe('GameEngineService — retry на временные ошибки AI', () => {
   function buildService(chatMock: jest.Mock) {
     const prisma = {
@@ -49,7 +95,7 @@ describe('GameEngineService — retry на временные ошибки AI', 
   const validAiResponse: AiResponse = {
     title: 'Тестовый квест',
     scene: 'Ты стоишь на распутье.',
-    choices: ['Налево', 'Направо'],
+    choices: ['Налево', 'Направо', 'Прямо'],
     finished: false,
     gameState: { currentStep: 1 } as any,
   };
@@ -95,6 +141,19 @@ describe('GameEngineService — retry на временные ошибки AI', 
 
     await expect(service.createQuest(dto as any, deviceId)).rejects.toThrow('429 Too Many Requests');
     expect(chat).toHaveBeenCalledTimes(1);
+  });
+
+  it('повторяет преждевременно завершённую историю и сохраняет только корректную сцену', async () => {
+    const chat = jest.fn()
+      .mockResolvedValueOnce({ ...validAiResponse, finished: true, choices: [] })
+      .mockResolvedValueOnce(validAiResponse);
+    const { service, prisma } = buildService(chat);
+    (prisma.questSession.create as jest.Mock).mockResolvedValue({ id: 'session-1', title: validAiResponse.title });
+    const result = service.createQuest(dto as any, deviceId);
+    await jest.advanceTimersByTimeAsync(1500);
+    await expect(result).resolves.toMatchObject({ finished: false, choices: validAiResponse.choices });
+    expect(chat).toHaveBeenCalledTimes(2);
+    expect(prisma.questSession.create).toHaveBeenCalledTimes(1);
   });
 
   it('если и повтор не удался — ошибка второго вызова пробрасывается клиенту', async () => {

@@ -1,0 +1,9 @@
+**
+!telegram/
+!telegram/*.js
+!telegram/*.json
+!telegram/assets/
+!telegram/assets/*.jpg
+telegram/*.test.js
+telegram/data/
+telegram/node_modules/

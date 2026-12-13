@@ -49,8 +49,7 @@ export interface AiResponse {
    * true — финальная сцена, choices должен быть пустым.
    * false — история продолжается.
    *
-   * Если модель вернула finished=false но choices=[], мы исправляем это
-   * автоматически в validateResponse().
+   * Некорректное сочетание finished и choices отклоняется сервером.
    */
   finished: boolean;
 }

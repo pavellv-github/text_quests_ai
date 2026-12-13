@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zyrk_telegram
+      POSTGRES_USER: zyrk
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in deploy/telegram/.env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zyrk -d zyrk_telegram"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: ../../backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://zyrk:${DB_PASSWORD:?Set DB_PASSWORD in deploy/telegram/.env}@db:5432/zyrk_telegram
+      AI_PROVIDER: ollama
+      AI_MODEL: ${AI_MODEL:-qwen3:4b-instruct}
+      OLLAMA_BASE_URL: http://pavel-zyrk-ollama:11434
+      OLLAMA_TIMEOUT_MS: ${OLLAMA_TIMEOUT_MS:-240000}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - default
+      - model
+
+  bot:
+    build:
+      context: ../..
+      dockerfile: deploy/telegram/Dockerfile
+    restart: unless-stopped
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:?Set BOT_TOKEN in deploy/telegram/.env}
+      API_BASE_URL: http://api:3000
+      DATA_DIR: /data
+      FEEDBACK_ADMIN_ID: ${FEEDBACK_ADMIN_ID:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - bot-data:/data
+
+volumes:
+  bot-data:
+  db-data:
+
+networks:
+  model:
+    external: true
+    name: ${ZYRK_MODEL_NETWORK:-pavel-zyrk-model-net}

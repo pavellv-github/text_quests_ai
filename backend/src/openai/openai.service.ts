@@ -1,4 +1,4 @@
-import { Injectable, Logger, InternalServerErrorException, BadGatewayException, GatewayTimeoutException } from '@nestjs/common';
+import { Injectable, Logger, BadGatewayException, GatewayTimeoutException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
 import { AiResponse } from '../quest/interfaces/ai-response.interface';
@@ -112,10 +112,6 @@ export class OpenAiService {
     const response = this.parseResponse(rawContent);
 
     this.validateResponse(response);
-    if (this.ollamaUrl && (!response.gameState || !Number.isInteger(response.gameState.currentStep))) {
-      throw new BadGatewayException('Локальная модель не вернула состояние квеста.');
-    }
-
     this.logger.debug(`Шаг ${response.gameState?.currentStep}, finished=${response.finished}`);
     return response;
   }
@@ -179,7 +175,7 @@ export class OpenAiService {
       return JSON.parse(text) as AiResponse;
     } catch {
       this.logger.error('Не удалось распарсить JSON ответа агента');
-      throw new InternalServerErrorException('Агент вернул невалидный JSON. Попробуйте ещё раз.');
+      throw new BadGatewayException({ code: 'AI_PARSE_ERROR', message: 'Агент вернул невалидный JSON. Попробуйте ещё раз.' });
     }
   }
 
@@ -188,15 +184,33 @@ export class OpenAiService {
    * Защищает от случаев когда модель пропускает обязательные поля.
    */
   private validateResponse(r: AiResponse): void {
-    if (typeof r.scene !== 'string' || !r.scene) {
-      throw new InternalServerErrorException('Агент не вернул поле scene.');
+    if (!r || typeof r !== 'object' || typeof r.scene !== 'string' || !r.scene.trim()) {
+      throw new BadGatewayException({ code: 'AI_PARSE_ERROR', message: 'Агент не вернул поле scene.' });
     }
-    if (!Array.isArray(r.choices)) {
-      throw new InternalServerErrorException('Агент не вернул поле choices.');
+    if (!Array.isArray(r.choices) || r.choices.some((choice) => typeof choice !== 'string' || !choice.trim())) {
+      throw new BadGatewayException({ code: 'AI_PARSE_ERROR', message: 'Агент не вернул поле choices.' });
     }
-    if (typeof r.finished !== 'boolean') {
-      // Мягкое исправление: если агент забыл поле — вычисляем по choices
-      r.finished = r.choices.length === 0;
+    const normalizedChoices = r.choices.map((choice) => choice.normalize('NFC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('ru'));
+    if (new Set(normalizedChoices).size !== normalizedChoices.length) {
+      throw new BadGatewayException({ code: 'AI_PARSE_ERROR', message: 'AI вернул повторяющиеся варианты выбора. Попробуйте ещё раз.' });
+    }
+    const state = r.gameState;
+    const stringArray = (value: unknown) => Array.isArray(value) && value.every((item) => typeof item === 'string');
+    if (!state || typeof state !== 'object' || Array.isArray(state)
+      || !Number.isInteger(state.currentStep) || state.currentStep < 1
+      || !Number.isInteger(state.maxSteps) || state.maxSteps < 1
+      || !['genre', 'difficulty', 'heroName', 'title', 'worldDescription', 'globalGoal', 'recentSummary']
+        .every((key) => typeof state[key] === 'string' && state[key].trim())
+      || !Array.isArray(state.characters) || !state.characters.every((character) =>
+        character && typeof character === 'object' && ['name', 'role', 'status', 'relation']
+          .every((key) => typeof character[key] === 'string'))
+      || !stringArray(state.keyEvents) || !stringArray(state.inventory)
+      || !state.activeFlags || typeof state.activeFlags !== 'object' || Array.isArray(state.activeFlags)
+      || !Object.values(state.activeFlags).every((flag) => typeof flag === 'boolean')) {
+      throw new BadGatewayException({ code: 'AI_PARSE_ERROR', message: 'AI вернул некорректное состояние истории. Попробуйте ещё раз.' });
+    }
+    if (typeof r.finished !== 'boolean' || (r.finished ? r.choices.length !== 0 : r.choices.length !== 3)) {
+      throw new BadGatewayException({ code: 'AI_PARSE_ERROR', message: 'AI вернул некорректные варианты выбора. Попробуйте ещё раз.' });
     }
   }
 }

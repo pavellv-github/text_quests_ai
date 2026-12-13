@@ -1,220 +1,104 @@
 # Zыrk
 
-Мобильное приложение с текстовыми квестами, генерируемыми ИИ. Каждое решение влияет на историю — нет двух одинаковых прохождений.
+Текстовые квесты с ИИ-рассказчиком: игрок выбирает жанр, сложность и длину истории, а затем влияет на сюжет своими решениями. В репозитории есть мобильное приложение и Telegram-бот.
 
-<br>
+## Структура
 
-<div align="center">
-  <img src="docs/screenshots/01_splash.svg" width="160" alt="Splash" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/02_onboarding.svg" width="160" alt="Онбординг" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/03_home.svg" width="160" alt="Навигация" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/04_setup.svg" width="160" alt="Настройка квеста" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/05_game.svg" width="160" alt="Игровой экран" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/06_completion.svg" width="160" alt="Завершение" />
-</div>
-
-<br>
-
-## Стек
-
-| Слой | Технология |
+| Путь | Назначение |
 |---|---|
-| Mobile | React Native + Expo + TypeScript |
-| State | Zustand |
-| Network | TanStack Query + Axios |
-| Storage | AsyncStorage |
-| Backend | NestJS + TypeScript |
-| БД | PostgreSQL (Docker) + Prisma ORM |
-| AI | OpenAI / Groq / Mistral |
+| `mobile/` | Мобильное приложение на React Native и Expo |
+| `telegram/` | Telegram-бот и его тесты |
+| `backend/` | NestJS API, игровой движок и Prisma |
+| `deploy/telegram/` | Docker Compose для независимого стека Telegram-бота |
+| `docs/telegram-deploy.md` | Запуск и управление ботом на сервере |
 
-## Структура проекта
+На домашнем сервере у бота собственные API и PostgreSQL. Мобильное приложение использует свой API и базу. Оба API используют одну Ollama, поэтому одновременные запросы могут замедлять генерацию. Истории мобильного приложения и бота не объединяются.
 
-```
-text_quests_ai/
-├── backend/                 # NestJS API
-│   └── docker-compose.yml   # PostgreSQL для разработки
-└── mobile/                  # Expo React Native
-```
+## Локальный запуск API
 
----
-
-## Быстрый старт
-
-Запускаются в двух терминалах: сначала backend, затем mobile.
-
-### 1. Backend
-
-**Требования:** Node.js 18+, Docker (PostgreSQL поднимается автоматически)
+Нужны Node.js 22, Yarn 1 и Docker с Compose. Укажите модель Ollama и подключение к ней в `backend/.env`; вместо Ollama можно настроить поддерживаемый облачный провайдер и его ключ.
 
 ```bash
 cd backend
-yarn install
-cp .env.example .env   # заполнить переменные
+yarn install --frozen-lockfile
+cp .env.example .env
+# Заполните DATABASE_URL и параметры AI в .env.
 yarn prisma:generate
-yarn dev               # всё разом: БД (Docker) → миграции → API
+yarn dev
 ```
 
-Каждый шаг отдельно:
+`yarn dev` запускает PostgreSQL через Docker Compose, применяет миграции и запускает API. Отдельные команды: `yarn db:up`, `yarn migrate:deploy`, `yarn start:dev`, `yarn db:down`. API слушает порт 3000 по умолчанию; документация разработки доступна на `http://localhost:3000/api/docs`.
 
-```bash
-yarn db:up             # только PostgreSQL в Docker
-yarn migrate:deploy    # только применить миграции
-yarn start:dev         # только API (watch-режим)
-yarn db:down           # остановить БД
-```
+Основные переменные `backend/.env`:
 
-Swagger UI: http://localhost:3000/api/docs
-
-### 2. Mobile
-
-**Требования:** Node.js 18+, [Expo Go](https://expo.dev/go) на симуляторе или устройстве
-
-```bash
-cd mobile
-yarn install
-# Указать IP машины в constants/index.ts → API_BASE_URL
-yarn ios
-```
-
-Команды:
-
-```bash
-yarn start     # Expo dev-сервер (QR-код для устройства)
-yarn ios       # Expo + iOS-симулятор
-yarn android   # Expo + Android-эмулятор
-```
-
-> IP машины в локальной сети: `ipconfig getifaddr en0` (macOS).  
-> Не используйте `localhost` — симулятор не увидит.
-
----
-
-## Переменные окружения (backend/.env)
-
-| Переменная | Описание | Пример |
-|---|---|---|
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@localhost:5432/text_quests_ai` |
-| `AI_PROVIDER` | Провайдер ИИ | `groq` / `openai` / `mistral` |
-| `GROQ_API_KEY` | Ключ Groq (бесплатно) | `gsk_...` |
-| `OPENAI_API_KEY` | Ключ OpenAI | `sk-...` |
-| `MISTRAL_API_KEY` | Ключ Mistral | `...` |
-| `AI_MODEL` | Модель (опционально) | `llama-3.3-70b-versatile` |
-| `OPENAI_MOCK` | Мок-режим без API | `true` / `false` |
-| `DAILY_TOKEN_LIMIT` | Суточный бюджет токенов на всё приложение | `200000` |
-| `DAILY_TOKEN_LIMIT_PER_DEVICE` | Суточный бюджет на одно устройство | `50000` |
-
-## Переменные окружения (mobile)
-
-Переменные с префиксом `EXPO_PUBLIC_` инлайнятся в бандл при сборке. Задаются в `mobile/eas.json` (для сборок) или `mobile/.env` (локально).
-
-| Переменная | Описание |
+| Переменная | Назначение |
 |---|---|
-| `EXPO_PUBLIC_API_URL` | URL задеплоенного backend (без неё берётся IP dev-сервера) |
-| `EXPO_PUBLIC_SENTRY_DSN` | DSN проекта Sentry; пусто — crash-репорты выключены |
+| `DATABASE_URL` | Строка подключения к PostgreSQL |
+| `AI_PROVIDER` | `ollama`, `openai`, `groq` или `mistral` |
+| `AI_MODEL` | Имя модели; значение по умолчанию зависит от провайдера |
+| `OLLAMA_BASE_URL` | Адрес Ollama, доступный из процесса API |
+| `OLLAMA_TIMEOUT_MS` | Таймаут Ollama; по умолчанию 120000 мс |
+| `OPENAI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY` | Ключ соответствующего облачного провайдера |
+| `DAILY_TOKEN_LIMIT`, `DAILY_TOKEN_LIMIT_PER_DEVICE` | Суточные лимиты токенов приложения и устройства |
+| `PORT`, `NODE_ENV` | Порт API и окружение |
 
-### Бесплатные провайдеры ИИ
+Для Ollama ключ облачного провайдера не нужен. Если API работает в Docker, `localhost` обозначает сам контейнер: укажите сетевое имя Ollama, доступное контейнеру. `GET /health` проверяет API и базу, но не генерирует историю и не подтверждает доступность модели: дополнительно создайте квест и выполните ход.
 
-| Провайдер | Регистрация | Лимит | Скорость |
-|---|---|---|---|
-| **Groq** | [console.groq.com](https://console.groq.com) | 14 400 req/день | ~0.5 сек |
-| **Mistral** | [console.mistral.ai](https://console.mistral.ai) | 1 req/сек | ~2 сек |
-| **OpenAI** | [platform.openai.com](https://platform.openai.com) | платно | ~2 сек |
-
----
-
-## API
-
-Все `/quest/*` эндпоинты требуют заголовок `x-device-id` — анонимный uuid устройства (клиент генерирует его сам при первом запуске). По нему изолируются данные и считаются персональные лимиты токенов.
-
-| Метод | Эндпоинт | Описание |
-|---|---|---|
-| POST | `/quest/create` | Создать квест, получить первую сцену |
-| POST | `/quest/step` | Следующий шаг; `stepNumber` в теле — дедуп даблтапа (повтор → 409) |
-| GET | `/quest/history/:id` | Полный текст квеста (только своего устройства) |
-| GET | `/quest/sessions` | Список квестов текущего устройства |
-| GET | `/health` | Живость сервиса + доступность БД (для хостинга) |
-
-Rate limit: 30 запросов/мин с одного IP (`@nestjs/throttler`).
-
----
-
-## Деплой backend (Railway / Fly.io / Render)
-
-В `backend/` есть готовый `Dockerfile` (multi-stage, миграции применяются при старте контейнера).
-
-1. Создать проект на [Railway](https://railway.app) (или Fly.io/Render) и подключить репозиторий, root directory — `backend/`.
-2. Добавить в проект PostgreSQL-плагин — он даст `DATABASE_URL`.
-3. Задать переменные окружения: `DATABASE_URL`, `AI_PROVIDER`, ключ провайдера, `NODE_ENV=production`, лимиты токенов.
-4. Health check хостинга указать на `GET /health`.
-5. Полученный публичный URL прописать в `mobile/eas.json` → `EXPO_PUBLIC_API_URL`.
-
-## Дистрибуция mobile (EAS Build)
+## Мобильное приложение
 
 ```bash
 cd mobile
-yarn install                      # подтянуть новые зависимости (sentry, expo-crypto)
-npm i -g eas-cli && eas login
-eas init                          # запишет реальный projectId в app.json
-# В eas.json заменить REPLACE-WITH-YOUR-BACKEND-URL и (опц.) вписать Sentry DSN.
-# В app.json заменить organization/project в плагине @sentry/react-native/expo.
-
-eas build --profile preview --platform ios       # → TestFlight (нужен Apple Developer, $99/год)
-eas build --profile preview --platform android   # → .apk/.aab для internal testing
+yarn install --frozen-lockfile
+# Создайте .env с EXPO_PUBLIC_API_URL=http://<адрес-сервера>:3000
+# При медленной локальной модели задайте EXPO_PUBLIC_API_TIMEOUT_MS=125000.
+yarn start
 ```
 
-- iOS: `eas submit -p ios` зальёт сборку в TestFlight, тестеры добавляются по email.
-- Android: internal testing в Google Play Console или раздача .apk напрямую.
-- Sentry: crash-репорты работают только в EAS-сборках (dev build / TestFlight), в Expo Go нативная часть недоступна.
+Для запуска на симуляторе используйте `yarn ios` или `yarn android`; для физического устройства нужен доступный ему адрес API, а не `localhost` компьютера. Для Expo Go, iOS/Android-сборок и публикации также потребуются соответствующие инструменты и учётные записи платформ.
 
----
+`mobile/app.json` ссылается на `mobile/assets/icon.png`, `splash.png` и `adaptive-icon.png`, но этих файлов сейчас нет в репозитории. Профили EAS также содержат заполнитель URL API и project ID. До полноценной сборки нужно добавить ресурсы и настроить EAS; работоспособность TestFlight не подтверждена.
 
-## Архитектура
+## Telegram-бот
 
+В боте доступны `/start`, `/new`, `/continue`, `/history` и `/feedback`. Владелец, указанный через `FEEDBACK_ADMIN_ID`, может просматривать последние отзывы командой `/feedbacks`. После подтверждения отзывы сохраняются на сервере без идентификатора отправителя. При генерации бот обновляет сообщение ожидания; скорость зависит от модели и оборудования.
+
+Порядок настройки, хранения секретов и отдельного обновления контейнеров описан в [инструкции по деплою](docs/telegram-deploy.md). Для запуска бота вне Docker нужны Node.js 22, `BOT_TOKEN` и доступный API — подробнее в [telegram/README.md](telegram/README.md).
+
+## Проверки
+
+```bash
+# Из корня репозитория
+node --test telegram/*.test.js
+
+cd backend
+yarn prisma:generate
+yarn test --runInBand
+yarn build
+
+# В отдельном терминале
+cd mobile
+yarn test --runInBand
+yarn tsc --noEmit
 ```
-Mobile (Expo)
-  Zustand — локальный state
-  TanStack Query — сетевые запросы
-     │ REST
-NestJS Backend
-  QuestController → QuestService → GameEngineService
-                                        │
-                               PromptBuilderService
-                                        │
-                                  OpenAiService
-                                        │
-                          OpenAI / Groq / Mistral API
-                                        │
-                                   JSON response
-     │
-  Prisma ORM → PostgreSQL
-```
 
-### Почему GameState вместо полной истории
+GitHub Actions запускает проверки Telegram, API и mobile, собирает образы, а также проверяет миграции и `/health` с временной PostgreSQL. Эти проверки не подтверждают качество реальной генерации: её нужно проверять отдельно с выбранной моделью.
 
-История на 300 шагов ≈ 30 000 токенов (~$0.03/запрос на gpt-4o-mini).  
-GameState ≈ 500 токенов (~$0.0005/запрос).  
-**Экономия ~60×** — модели передаётся только компактный JSON с персонажами, флагами, инвентарём и кратким резюме последних сцен.
+## API и состояние истории
 
+| Метод | Путь | Назначение |
+|---|---|---|
+| POST | `/quest/create` | Создать историю и получить первую сцену |
+| POST | `/quest/step` | Выполнить выбор; `stepNumber` защищает от повторного шага |
+| GET | `/quest/history/:id` | Получить сохранённые сцены истории |
+| GET | `/quest/sessions` | Получить список историй устройства |
+| GET | `/health` | Проверить API и доступность базы |
 
-## Local Ollama and CI
+Маршруты `/quest/*` требуют `x-device-id`. Анонимный UUID позволяет разделять истории и лимиты между клиентами, но не заменяет авторизацию. Для следующего шага модель получает сжатое состояние истории, последнюю сцену и выбор игрока; полная история не отправляется.
 
-To use an existing local model without a cloud key, set `AI_PROVIDER=ollama`,
-`OLLAMA_BASE_URL=http://127.0.0.1:11434` (or its internal Docker address),
-and optionally `AI_MODEL=qwen3:4b-instruct`. No external AI fallback is used.
-The API uses Ollama's native structured response format. `OLLAMA_TIMEOUT_MS`
-defaults to 120000. For a slower local model, set
-`EXPO_PUBLIC_API_TIMEOUT_MS=125000` in the Expo client and restart Expo.
-`GET /health` verifies the API and PostgreSQL; create a test quest to verify the model.
+Если ответ на создание или ход потерялся, сервер мог обработать запрос. Бот показывает историю, но не может надёжно восстановить варианты последней сцены: API их не сохраняет. Повторный неоднозначный запрос не отправляется автоматически.
 
-The GitHub workflow tests the API and mobile app, builds the Docker image, and
-checks Prisma migrations and health against disposable PostgreSQL. The home
-deployment is pull-based: it checks for a successful CI run for the exact
-`main` commit, then builds and swaps the local API container, with rollback
-on a failed health check. Prisma changes pause automatic updates for a manual
-backup and migration review. The workflow does not contact the home server or
-require any provider secrets. PostgreSQL and Ollama stay private to Docker.
+## Обновление на домашнем сервере
+
+Мобильный API обновляется отдельным pull-based процессом: он берёт `main` только после успешного CI для конкретного коммита, проверяет изменения миграций и откатывается при неуспешной проверке состояния. При новом успешном коммите в `main` этот процесс может пересобрать и перезапустить мобильный API, даже если изменился только бот или документация.
+
+Telegram-стек обновляется отдельно вручную из `/opt/zyrk-telegram`; текущая автоматика мобильного API его не обновляет. Команды и хранение данных описаны в [docs/telegram-deploy.md](docs/telegram-deploy.md).
