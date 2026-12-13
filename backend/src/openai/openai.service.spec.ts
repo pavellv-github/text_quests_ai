@@ -32,6 +32,12 @@ function createTokenBudgetMock() {
   } as unknown as TokenBudgetService;
 }
 
+const validState = {
+  genre: 'Фэнтези', difficulty: 'Средняя', heroName: 'Герой', currentStep: 1, maxSteps: 20,
+  title: 'История', worldDescription: 'Мир', globalGoal: 'Цель', recentSummary: 'Начало',
+  characters: [], keyEvents: [], activeFlags: {}, inventory: [],
+};
+
 describe('OpenAiService', () => {
   const mockCreate = jest.fn();
 
@@ -49,9 +55,9 @@ describe('OpenAiService', () => {
   const validResponse = {
     title: 'Название',
     scene: 'Сцена',
-    choices: ['A', 'B'],
+    choices: ['A', 'B', 'C'],
     finished: false,
-    gameState: { currentStep: 1 },
+    gameState: validState,
   };
 
   it('бросает ошибку в конструкторе, если не задан API-ключ провайдера', () => {
@@ -78,7 +84,7 @@ describe('OpenAiService', () => {
     const result = await service.chat('sys', 'user', 'test-device-0001');
 
     expect(result.scene).toBe('Сцена');
-    expect(result.choices).toEqual(['A', 'B']);
+    expect(result.choices).toEqual(['A', 'B', 'C']);
     // Второй аргумент — deviceId: расход пишется и в персональный счётчик устройства
     expect(tokenBudget.recordUsage).toHaveBeenCalledWith(321, 'test-device-0001');
   });
@@ -123,7 +129,7 @@ describe('OpenAiService', () => {
     await expect(service.chat('sys', 'user')).rejects.toThrow('не вернул поле scene');
   });
 
-  it('автоисправляет finished, если оно отсутствует, но choices пустой', async () => {
+  it('отклоняет ответ без finished, вместо преждевременного завершения истории', async () => {
     const { finished: _finished, ...rest } = validResponse;
     mockCreate.mockResolvedValue({
       choices: [{ message: { content: JSON.stringify({ ...rest, choices: [] }) } }],
@@ -131,8 +137,19 @@ describe('OpenAiService', () => {
     });
     const { service } = buildService();
 
-    const result = await service.chat('sys', 'user');
-    expect(result.finished).toBe(true);
+    await expect(service.chat('sys', 'user')).rejects.toThrow('некорректные варианты выбора');
+  });
+
+  it.each([
+    { ...validResponse, scene: '   ' },
+    { ...validResponse, choices: ['A', '', 'C'] },
+    { ...validResponse, choices: ['A', 'B', 1] },
+    { ...validResponse, gameState: null },
+    { ...validResponse, finished: true },
+  ])('отклоняет поврежденную структуру ответа', async (response) => {
+    mockCreate.mockResolvedValue({ choices: [{ message: { content: JSON.stringify(response) } }] });
+    const { service } = buildService();
+    await expect(service.chat('sys', 'user')).rejects.toThrow();
   });
 
   it('не записывает расход токенов, если запрос к провайдеру упал', async () => {
@@ -148,7 +165,7 @@ describe('Ollama provider', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('uses the native structured endpoint without a cloud key and records token usage', async () => {
-    const state = { scene: 'Сцена', choices: ['Следовать'], finished: false, gameState: { currentStep: 1 } };
+    const state = { scene: 'Сцена', choices: ['Следовать', 'Ждать', 'Уйти'], finished: false, gameState: validState };
     const call = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       message: { content: JSON.stringify(state) }, prompt_eval_count: 21, eval_count: 13,
     })));

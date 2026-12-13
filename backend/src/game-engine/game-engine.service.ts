@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, BadGatewayException, ConflictException, InternalServerErrorException, Logger, HttpException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { OpenAiService } from '../openai/openai.service';
 import { PromptBuilderService } from '../prompt-builder/prompt-builder.service';
@@ -25,6 +25,10 @@ const RETRYABLE_PATTERNS = ['timeout', 'etimedout', 'econnreset', 'невали�
  * саму логику классификации отдельно от оркестрации retry в GameEngineService.
  */
 export function isRetryable(error: Error): boolean {
+  if (error instanceof HttpException) {
+    const response = error.getResponse();
+    if (typeof response === 'object' && (response as { code?: string }).code === 'AI_PARSE_ERROR') return true;
+  }
   const msg = error.message.toLowerCase();
   return RETRYABLE_PATTERNS.some((p) => msg.includes(p));
 }
@@ -67,15 +71,22 @@ export class GameEngineService {
    * @param system  системный промпт (правила нарратора)
    * @param user    пользовательский промпт (GameState + выбор)
    */
-  private async callAi(system: string, user: string, deviceId: string): Promise<AiResponse> {
+  private async callAi(system: string, user: string, deviceId: string, isFinal: boolean): Promise<AiResponse> {
+    const generate = async () => {
+      const response = await this.openai.chat(system, user, deviceId);
+      if (response.finished !== isFinal || (isFinal ? response.choices.length !== 0 : response.choices.length !== 3)) {
+        throw new BadGatewayException({ code: 'AI_PARSE_ERROR', message: 'AI вернул сцену с неправильным завершением. Попробуйте ещё раз.' });
+      }
+      return response;
+    };
     try {
-      return await this.openai.chat(system, user, deviceId);
+      return await generate();
     } catch (err) {
       if (isRetryable(err)) {
         this.logger.warn(`Временная ошибка AI, retry через 1.5 сек: ${err.message}`);
         await new Promise((r) => setTimeout(r, 1500));
         // Второй раз без retry — если снова сбой, пусть летит к клиенту
-        return this.openai.chat(system, user, deviceId);
+        return generate();
       }
       throw err;
     }
@@ -130,7 +141,7 @@ export class GameEngineService {
     const systemPrompt = this.promptBuilder.buildSystemPrompt(genre, dto.difficulty, dto.totalSteps);
     const userPrompt   = this.promptBuilder.buildFirstStepPrompt(dto.heroName, genre, dto.difficulty, dto.totalSteps);
 
-    const aiResponse = await this.callAi(systemPrompt, userPrompt, deviceId);
+    const aiResponse = await this.callAi(systemPrompt, userPrompt, deviceId, false);
 
     // Сохраняем сессию и первый шаг атомарно — нельзя иметь сессию без шага 1
     const session = await this.prisma.questSession.create({
@@ -142,7 +153,7 @@ export class GameEngineService {
         totalSteps:  dto.totalSteps,
         currentStep: 1,
         title:       aiResponse.title || 'Безымянная история',
-        gameState:   { ...aiResponse.gameState, currentStep: 1, maxSteps: dto.totalSteps } as any,
+        gameState:   { ...aiResponse.gameState, genre, difficulty: dto.difficulty, heroName: dto.heroName, title: aiResponse.title || 'Безымянная история', currentStep: 1, maxSteps: dto.totalSteps } as any,
         finished:    false,
         steps: {
           create: {
@@ -211,15 +222,25 @@ export class GameEngineService {
       });
     }
 
+    // Передаём модели только последнюю сцену, уже показанную игроку.
+    // Остальная история по-прежнему представлена компактным gameState.
+    const currentScene = await this.prisma.questStep.findUnique({
+      where: { sessionId_stepNumber: { sessionId, stepNumber: session.currentStep } },
+      select: { sceneText: true },
+    });
+    if (!currentScene) {
+      throw new InternalServerErrorException('Текущая сцена истории не найдена.');
+    }
+
     const gameState: GameState = {
       ...(session.gameState as unknown as GameState),
       currentStep: session.currentStep,
       maxSteps: session.totalSteps,
     };
     const systemPrompt = this.promptBuilder.buildSystemPrompt(session.genre, session.difficulty, session.totalSteps);
-    const userPrompt   = this.promptBuilder.buildNextStepPrompt(gameState, choice);
+    const userPrompt   = this.promptBuilder.buildNextStepPrompt(gameState, choice, currentScene.sceneText);
 
-    const aiResponse = await this.callAi(systemPrompt, userPrompt, deviceId);
+    const aiResponse = await this.callAi(systemPrompt, userPrompt, deviceId, gameState.currentStep + 1 === gameState.maxSteps);
 
     const nextStep = gameState.currentStep + 1;
 
@@ -240,7 +261,7 @@ export class GameEngineService {
           where: { id: sessionId },
           data: {
             currentStep: nextStep,
-            gameState:   { ...aiResponse.gameState, currentStep: nextStep, maxSteps: session.totalSteps } as any,
+            gameState:   { ...aiResponse.gameState, genre: session.genre, difficulty: session.difficulty, heroName: session.heroName, title: session.title, currentStep: nextStep, maxSteps: session.totalSteps } as any,
             finished:    aiResponse.finished,
           },
         }),

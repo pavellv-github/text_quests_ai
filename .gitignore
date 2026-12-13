@@ -44,3 +44,5 @@ yarn-error.log*
 # ─── Misc ────────────────────────────────────────────────────────────────────
 *.tsbuildinfo
 .eslintcache
+telegram/data/
+generated_images/

@@ -38,8 +38,14 @@
 text_quests_ai/
 ├── backend/                 # NestJS API
 │   └── docker-compose.yml   # PostgreSQL для разработки
-└── mobile/                  # Expo React Native
+├── mobile/                  # Expo React Native
+├── telegram/                # Telegram-бот
+└── deploy/telegram/         # независимый серверный стек бота
 ```
+
+Telegram-бот запускается отдельно от мобильного приложения и использует свою
+базу и API с локальной моделью Ollama. Подробности запуска и управления —
+в [инструкции](docs/telegram-deploy.md).
 
 ---
 
