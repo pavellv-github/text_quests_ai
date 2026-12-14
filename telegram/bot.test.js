@@ -220,6 +220,35 @@ test('history is paginated without automatically sending a long story', async t 
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+test('continuation confirms the choice immediately and shows the wait hint from 12 seconds', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const { store, telegram } = fixture(t);
+  const calls = [];
+  telegram.call = async (method, params) => {
+    calls.push({ method, params });
+    return method === 'sendMessage' ? { message_id: 42 } : true;
+  };
+  const bot = new QuestBot(store, telegram, {});
+  const stop = bot.progress(123, 'Открыть дверь');
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, 'sendMessage');
+  assert.match(calls[0].params.text, /«Открыть дверь»/);
+  assert.doesNotMatch(calls[0].params.text, /несколько минут/);
+  for (const seconds of [4, 8, 12, 16]) {
+    const previousCount = calls.length;
+    t.mock.timers.tick(4000);
+    await flush();
+    assert.equal(calls.length, previousCount + 1);
+    const { method, params } = calls.at(-1);
+    assert.equal(method, 'editMessageText');
+    assert.notEqual(params.text, calls.at(-2).params.text);
+    assert.equal(params.text.includes('несколько минут'), seconds >= 12);
+  }
+  stop();
+});
+
 test('progress edits one message without overlapping and stops after the API responds', async t => {
   const { store, messages, telegram } = fixture(t);
   const calls = [];

@@ -175,13 +175,18 @@ class QuestBot {
     const keyboard = game.choices.map((choice, index) => [{ text: `${choiceEmoji(choice)} ${choice}`, callback_data: `g:${user.gameNonce}:${index}` }]);
     await this.send(chat, heading, keyboard);
   }
-  progress(chat) {
-    const frames = ['⏳ Создаю историю', '⌛ Создаю историю.', '⏳ Создаю историю..', '⌛ Создаю историю...'];
+  progress(chat, choice) {
+    const opening = ['✨ Зажигаю огни нового приключения…', '📖 Открываю первую страницу истории…', '🗺️ Намечаю путь в неизвестность…'];
+    const continuation = ['🔮 Спрашиваю у карт, что тебя ждёт…', '🌙 Прислушиваюсь к шёпоту этой истории…', '🎲 Судьба обдумывает следующий ход…', '🕯️ Заглядываю за поворот сюжета…', '📖 Переворачиваю страницу приключения…'];
+    const selected = typeof choice === 'string' ? choice.replace(/\s+/gu, ' ').trim().slice(0, 120) : '';
+    const frames = selected ? continuation : opening;
+    let frame = Math.floor(Math.random() * frames.length);
+    const firstText = selected ? `⏳ Твой выбор: «${selected}». Узнаю, к чему он приведёт…` : frames[frame];
+    const showWaitHintAt = Date.now() + 12_000;
     let stopped = false;
     let editing = false;
     let messageId;
     let timer;
-    let frame = 0;
     // Progress is best-effort: a slow or unavailable Telegram must not delay the API request.
     const call = (method, params) => Promise.resolve().then(() => this.telegram.call(method, params, 5000)).catch(() => undefined);
     const cleanup = () => {
@@ -195,14 +200,15 @@ class QuestBot {
         if (stopped) return;
         editing = true;
         frame = (frame + 1) % frames.length;
-        await call('editMessageText', { chat_id: chat, message_id: messageId, text: `${frames[frame]}\nЛокальной модели может понадобиться несколько минут.` });
+        const hint = Date.now() >= showWaitHintAt ? '\nЛокальной модели может понадобиться несколько минут.' : '';
+        await call('editMessageText', { chat_id: chat, message_id: messageId, text: frames[frame] + hint });
         editing = false;
         if (stopped) cleanup();
         else schedule();
       }, this.progressIntervalMs);
       timer.unref?.();
     };
-    void call('sendMessage', { chat_id: chat, text: `${frames[0]}\nЛокальной модели может понадобиться несколько минут.` }).then((message) => {
+    void call('sendMessage', { chat_id: chat, text: firstText }).then((message) => {
       if (!Number.isInteger(message?.message_id)) return;
       messageId = message.message_id;
       if (stopped) cleanup();
@@ -217,7 +223,7 @@ class QuestBot {
   async generate(chat, user, route, body) {
     // Persist before sending: after a crash we must never automatically replay a mutation.
     user.inFlight = true; user.uncertain = false; this.store.save();
-    const stopProgress = this.progress(chat);
+    const stopProgress = this.progress(chat, route === '/quest/step' ? body.choice : undefined);
     try {
       const result = await this.api.request(user.deviceId, route, body);
       if (!result || typeof result.sessionId !== 'string' || typeof result.scene !== 'string' || !Array.isArray(result.choices) || !Number.isInteger(result.currentStep) || typeof result.finished !== 'boolean') {
