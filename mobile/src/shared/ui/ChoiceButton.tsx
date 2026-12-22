@@ -2,7 +2,7 @@ import React from 'react';
 import {
   TouchableOpacity, Text, StyleSheet, ActivityIndicator, ViewStyle,
 } from 'react-native';
-import { COLORS, FONTS } from '@/constants';
+import { COLORS, FONTS } from '@/src/shared/config';
 
 interface Props {
   label: string;

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useQuestStore } from '@/store/useQuestStore';
-import { COLORS, FONTS } from '@/constants';
+import { useQuestStore } from '@/src/entities/quest';
+import { COLORS, FONTS } from '@/src/shared/config';
 
 /**
  * Экран «лимит токенов исчерпан».

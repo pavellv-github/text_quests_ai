@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { STORAGE_KEYS } from '@/constants';
+import { STORAGE_KEYS } from '@/src/shared/config';
 
 /**
  * Состояние пользователя — хранит имя и статус онбординга.

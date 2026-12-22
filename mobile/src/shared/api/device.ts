@@ -1,13 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
-import { STORAGE_KEYS } from '@/constants';
+import { STORAGE_KEYS } from '@/src/shared/config';
 
 /**
  * Анонимный идентификатор устройства.
  *
  * Заменяет авторизацию на этапе бета-теста: uuid генерируется один раз
  * при первом запуске, сохраняется в AsyncStorage и отправляется в каждом
- * запросе к API (заголовок x-device-id, см. services/api.ts).
+ * запросе к API (заголовок x-device-id, см. entities/quest/api.ts).
  * По нему сервер изолирует «мои истории» и считает персональные лимиты.
  *
  * Кеш в переменной модуля — AsyncStorage читается один раз за запуск,

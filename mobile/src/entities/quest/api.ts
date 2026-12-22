@@ -1,6 +1,6 @@
 import axios, { AxiosError } from 'axios';
-import { API_BASE_URL } from '@/constants';
-import { getDeviceId } from '@/services/device';
+import { API_BASE_URL } from '@/src/shared/config';
+import { getDeviceId } from '@/src/shared/api/device';
 
 const api = axios.create({
   baseURL: API_BASE_URL,

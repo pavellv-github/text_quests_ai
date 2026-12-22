@@ -4,9 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
 import { View, ActivityIndicator } from 'react-native';
 import * as Sentry from '@sentry/react-native';
-import { useUserStore } from '@/store/useUserStore';
-import { getDeviceId } from '@/services/device';
-import { COLORS } from '@/constants';
+import { useUserStore } from '@/src/entities/user';
+import { getDeviceId } from '@/src/shared/api/device';
+import { COLORS } from '@/src/shared/config';
 
 /**
  * Crash-репорты для бета-теста: без них «у меня не работает» от тестера

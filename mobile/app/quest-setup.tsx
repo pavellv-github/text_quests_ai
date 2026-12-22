@@ -5,11 +5,10 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
-import { useUserStore } from '@/store/useUserStore';
-import { useQuestStore } from '@/store/useQuestStore';
-import { createQuest, ApiError } from '@/services/api';
-import { Toast, useToast } from '@/components/Toast';
-import { GENRES, STORY_SIZES, DIFFICULTIES, COLORS, FONTS } from '@/constants';
+import { useUserStore } from '@/src/entities/user';
+import { useQuestStore, createQuest, ApiError, GENRES, STORY_SIZES, DIFFICULTIES } from '@/src/entities/quest';
+import { Toast, useToast } from '@/src/shared/ui/Toast';
+import { COLORS, FONTS } from '@/src/shared/config';
 
 /**
  * Экран настройки квеста — выбор жанра, сложности, размера истории.
@@ -231,7 +230,7 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.5 },
   startButtonText: { color: COLORS.buttonText, fontSize: FONTS.button, fontWeight: '600' },
-  error: { color: '#cc0000', fontSize: FONTS.caption, marginTop: 12, textAlign: 'center' },
+  error: { color: COLORS.error, fontSize: FONTS.caption, marginTop: 12, textAlign: 'center' },
   historyLink: { marginTop: 24, alignItems: 'center' },
   historyLinkText: { color: COLORS.textSecondary, fontSize: FONTS.body, textDecorationLine: 'underline' },
 });

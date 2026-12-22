@@ -16,7 +16,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
-    "lint": "eslint \"{src,apps,libs}/**/*.ts\" --fix",
+    "lint": "eslint \"src/**/*.ts\"",
+    "lint:clients": "cd .. && node backend/node_modules/eslint/bin/eslint.js --no-eslintrc --config backend/.eslintrc.cjs \"mobile/{app,src,test}/**/*.{ts,tsx}\" \"mobile/*.config.js\" \"telegram/*.js\"",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage"
