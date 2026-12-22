@@ -4,8 +4,8 @@ import {
   StyleSheet, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { router } from 'expo-router';
-import { useUserStore } from '@/store/useUserStore';
-import { COLORS, FONTS } from '@/constants';
+import { useUserStore } from '@/src/entities/user';
+import { COLORS, FONTS } from '@/src/shared/config';
 
 /**
  * Экран первого запуска — ввод имени пользователя.

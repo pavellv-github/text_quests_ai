@@ -3,9 +3,9 @@ import { View, Text, TouchableOpacity, StyleSheet, Linking, Platform, Alert } fr
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { useUserStore } from '@/store/useUserStore';
-import { getDeviceId } from '@/services/device';
-import { COLORS, FONTS, FEEDBACK_EMAIL } from '@/constants';
+import { useUserStore } from '@/src/entities/user';
+import { getDeviceId } from '@/src/shared/api/device';
+import { COLORS, FONTS, FEEDBACK_EMAIL } from '@/src/shared/config';
 
 /**
  * Экран навигации (домашний) — показывается после онбординга/сплэша.

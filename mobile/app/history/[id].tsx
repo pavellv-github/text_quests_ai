@@ -5,8 +5,8 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { getQuestHistory } from '@/services/api';
-import { COLORS, FONTS } from '@/constants';
+import { getQuestHistory } from '@/src/entities/quest';
+import { COLORS, FONTS } from '@/src/shared/config';
 
 /**
  * Экран полного прочтения квеста — все сцены и выборы по порядку.
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.background },
   header: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 8 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
-  errorText: { color: '#cc0000', fontSize: FONTS.body },
+  errorText: { color: COLORS.error, fontSize: FONTS.body },
   back: { color: COLORS.textSecondary, fontSize: FONTS.body },
   scroll: { paddingHorizontal: 24, paddingBottom: 48 },
   title: { fontSize: FONTS.title, fontWeight: '700', color: COLORS.text, marginBottom: 8 },

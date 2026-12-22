@@ -58,6 +58,8 @@ yarn start
 
 `mobile/app.json` ссылается на `mobile/assets/icon.png`, `splash.png` и `adaptive-icon.png`, но этих файлов сейчас нет в репозитории. Профили EAS также содержат заполнитель URL API и project ID. До полноценной сборки нужно добавить ресурсы и настроить EAS; работоспособность TestFlight не подтверждена.
 
+Структура Expo: маршруты остаются в `mobile/app/`, доменные модели квеста и пользователя находятся в `mobile/src/entities/`, общие компоненты, настройки, токены цветов и транспортные утилиты — в `mobile/src/shared/`. Импорт из маршрута идёт через публичный `index.ts` сущности; общие модули не зависят от сущностей или маршрутов. Отдельные слои FSD добавляются только когда есть самостоятельные сценарии. Стили написаны на React Native StyleSheet, поэтому CSS Stylelint к ним не применяется.
+
 ## Telegram-бот
 
 В боте доступны `/start`, `/new`, `/continue`, `/history` и `/feedback`. Владелец, указанный через `FEEDBACK_ADMIN_ID`, может просматривать последние отзывы командой `/feedbacks`. После подтверждения отзывы сохраняются на сервере без идентификатора отправителя. При генерации бот обновляет сообщение ожидания; скорость зависит от модели и оборудования.
@@ -71,6 +73,8 @@ yarn start
 node --test telegram/*.test.js
 
 cd backend
+yarn lint
+yarn lint:clients # общий ESLint для Expo и бота, без автофикса
 yarn prisma:generate
 yarn test --runInBand
 yarn build
@@ -79,9 +83,14 @@ yarn build
 cd mobile
 yarn test --runInBand
 yarn tsc --noEmit
+EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 yarn expo export --platform web --max-workers 2 --output-dir /tmp/zyrk-web
 ```
 
-GitHub Actions запускает проверки Telegram, API и mobile, собирает образы, а также проверяет миграции и `/health` с временной PostgreSQL. Эти проверки не подтверждают качество реальной генерации: её нужно проверять отдельно с выбранной моделью.
+GitHub Actions запускает проверки Telegram, API и mobile, собирает образы и проверяет веб-сборку Expo без публикации, а также проверяет миграции и `/health` с временной PostgreSQL. Эти проверки не подтверждают качество реальной генерации: её нужно проверять отдельно с выбранной моделью.
+
+### Коммиты
+
+Новые коммиты следуют Conventional Commits: `type(scope): краткое описание`, например `fix(mobile): keep choice state on timeout`. Используйте `feat`, `fix`, `refactor`, `test`, `docs`, `ci` или `chore` по смыслу. Старую историю не переписываем.
 
 ## API и состояние истории
 

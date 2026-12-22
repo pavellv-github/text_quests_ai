@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, ActivityIndicator, Text, StyleSheet } from 'react-native';
-import { COLORS, FONTS } from '@/constants';
+import { COLORS, FONTS } from '@/src/shared/config';
 
 interface Props {
   message?: string;

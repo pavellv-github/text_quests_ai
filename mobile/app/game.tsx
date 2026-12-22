@@ -5,11 +5,10 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
-import { useQuestStore } from '@/store/useQuestStore';
-import { makeStep, ApiError } from '@/services/api';
-import { ChoiceButton } from '@/components/ChoiceButton';
-import { Toast, useToast } from '@/components/Toast';
-import { COLORS, FONTS } from '@/constants';
+import { useQuestStore, makeStep, ApiError } from '@/src/entities/quest';
+import { ChoiceButton } from '@/src/shared/ui/ChoiceButton';
+import { Toast, useToast } from '@/src/shared/ui/Toast';
+import { COLORS, FONTS } from '@/src/shared/config';
 
 /**
  * Игровой экран — основной экран взаимодействия.

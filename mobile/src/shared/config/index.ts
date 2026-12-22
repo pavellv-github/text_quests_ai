@@ -16,31 +16,11 @@ export const API_BASE_URL =
 // Email для фидбека тестеров (кнопка «Сообщить о проблеме» на home-экране)
 export const FEEDBACK_EMAIL = 'pasharus73@gmail.com';
 
-// Жанры квестов
-export const GENRES = [
-  'Фэнтези',
-  'Ужасы',
-  'Детектив',
-  'Научная фантастика',
-  'Приключения',
-  'Постапокалипсис',
-  'Спорт',
-  'Историческое фэнтези',
-  'Мистика',
-  'Случайный',
-] as const;
-
-// Размеры истории (количество развилок)
-export const STORY_SIZES = [20, 50, 100, 200, 300] as const;
-
-// Уровни сложности
-export const DIFFICULTIES = ['Лёгкая', 'Средняя', 'Сложная'] as const;
-
-// Ключи для хранилища MMKV
+// Ключи для хранилища AsyncStorage
 export const STORAGE_KEYS = {
   USER_NAME: 'user_name',
   COMPLETED_QUESTS: 'completed_quests', // локальный кеш завершённых квестов
-  DEVICE_ID: 'device_id', // анонимный uuid устройства (см. services/device.ts)
+  DEVICE_ID: 'device_id', // анонимный uuid устройства (см. shared/api/device.ts)
 } as const;
 
 // Цветовая палитра — минималистичная (белый фон, чёрный текст)
@@ -54,6 +34,9 @@ export const COLORS = {
   buttonSecondaryBg: '#f0f0f0',
   buttonSecondaryText: '#000000',
   loadingBg: '#f5f5f5',
+  error: '#cc0000',
+  toastBackground: '#1a1a1a',
+  toastSecondary: '#333333',
 } as const;
 
 // Типографика

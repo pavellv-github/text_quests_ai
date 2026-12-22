@@ -47,12 +47,20 @@ jobs:
           corepack enable
           yarn install --frozen-lockfile --non-interactive
       - if: matrix.project == 'backend'
+        run: yarn lint && yarn lint:clients
+      - if: matrix.project == 'backend'
         run: yarn prisma:generate
       - run: yarn test --runInBand
       - if: matrix.project == 'backend'
         run: yarn build
       - if: matrix.project == 'mobile'
         run: yarn tsc --noEmit
+      - if: matrix.project == 'mobile'
+        name: Bundle Expo web entry (no publication)
+        env:
+          EXPO_OFFLINE: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: yarn expo export --platform web --max-workers 2 --output-dir "${RUNNER_TEMP}/zyrk-web"
   container:
     name: Image, migrations and health
     runs-on: ubuntu-24.04

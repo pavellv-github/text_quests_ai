@@ -5,8 +5,8 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { getQuestSessions, QuestSession } from '@/services/api';
-import { COLORS, FONTS } from '@/constants';
+import { getQuestSessions, QuestSession } from '@/src/entities/quest';
+import { COLORS, FONTS } from '@/src/shared/config';
 
 /**
  * Экран «История прохождений» — список всех квестов.
@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
   back: { color: COLORS.textSecondary, fontSize: FONTS.body, marginBottom: 12 },
   heading: { fontSize: FONTS.title, fontWeight: '700', color: COLORS.text },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
-  errorText: { color: '#cc0000', fontSize: FONTS.body },
+  errorText: { color: COLORS.error, fontSize: FONTS.body },
   retry: { color: COLORS.text, fontSize: FONTS.body, textDecorationLine: 'underline' },
   empty: { color: COLORS.textSecondary, fontSize: FONTS.body },
   list: { padding: 24, paddingTop: 12, gap: 12 },

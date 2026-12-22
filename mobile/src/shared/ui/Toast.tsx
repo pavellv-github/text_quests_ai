@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import { COLORS } from '@/src/shared/config';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Animated, Text, StyleSheet, Dimensions } from 'react-native';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -54,7 +55,6 @@ export function Toast({ message, visible, type = 'error', onHide, duration = 350
 
 // ─── Хук для удобного использования ─────────────────────────────────────────
 
-import { useState, useCallback } from 'react';
 
 interface ToastState {
   visible: boolean;
@@ -92,20 +92,20 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 18,
     zIndex: 999,
-    shadowColor: '#000',
+    shadowColor: COLORS.text,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
     shadowRadius: 8,
     elevation: 8,
   },
   error: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: COLORS.toastBackground,
   },
   info: {
-    backgroundColor: '#333333',
+    backgroundColor: COLORS.toastSecondary,
   },
   text: {
-    color: '#ffffff',
+    color: COLORS.background,
     fontSize: 14,
     lineHeight: 20,
     fontWeight: '500',

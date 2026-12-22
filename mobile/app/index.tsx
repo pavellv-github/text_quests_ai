@@ -2,8 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import { View, Text, Animated, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons'; // Иконка глаза для логотипа
 import { router } from 'expo-router';
-import { useUserStore } from '@/store/useUserStore';
-import { COLORS, FONTS } from '@/constants';
+import { useUserStore } from '@/src/entities/user';
+import { COLORS, FONTS } from '@/src/shared/config';
 
 /**
  * Экран Splash — логотип с плавным появлением и исчезновением.

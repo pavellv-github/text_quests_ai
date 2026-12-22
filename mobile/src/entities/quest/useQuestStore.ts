@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { QuestStepResponse } from '@/services/api';
+import type { QuestStepResponse } from './api';
 
 /**
  * useQuestStore — хранит состояние текущего прохождения.
